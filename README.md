@@ -1,1 +1,1 @@
-# Clestique
+# Clestique - Chat Companion
