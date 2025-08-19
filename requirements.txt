@@ -8,8 +8,10 @@ python-dotenv
 httpx
 numpy
 orjson
+psycopg[binary]
 # Optional: Vertex AI + embeddings (guarded by env flags)
 google-cloud-aiplatform
 vertexai
 sentence-transformers
 scikit-learn
+qdrant-client

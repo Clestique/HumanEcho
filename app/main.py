@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from .db import init_db
+from .services.vectorstore import init_vectorstore
 from .routers import chat, sessions
 from .routers import memories
 
@@ -17,6 +18,8 @@ app.add_middleware(
 
 @app.on_event("startup")
 def on_startup() -> None:
+	# Initialize vector store and database
+	init_vectorstore(settings)
 	init_db()
 
 app.include_router(sessions.router, prefix="/v1/sessions", tags=["sessions"])

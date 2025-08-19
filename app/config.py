@@ -13,13 +13,18 @@ class Settings(BaseSettings):
 	app_port: int = Field(default=8000)
 
 	# Database
-	database_url: str = Field(default="sqlite:///./app.db")
+	database_url: str = Field(default="None")
 
 	# Vector store
-	vector_backend: str = Field(default="local")  # local or qdrant (not implemented here)
+	vector_backend: str = Field(default="local")  # local or qdrant
 	vector_dim: int = Field(default=384)  # all-MiniLM-L6-v2
 	vector_top_k: int = Field(default=5)
 	vector_min_sim: float = Field(default=0.35)
+
+	# Qdrant
+	qdrant_url: Optional[str] = Field(default="None")
+	qdrant_api_key: Optional[str] = Field(default="None")
+	qdrant_collection: str = Field(default="memories")
 
 	# Vertex AI / Gemini
 	google_cloud_project: Optional[str] = Field(default=None)
