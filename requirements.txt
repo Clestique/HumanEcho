@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+pydantic
+pydantic-settings
+sqlmodel
+SQLAlchemy
+python-dotenv
+httpx
+numpy
+orjson
+# Optional: Vertex AI + embeddings (guarded by env flags)
+google-cloud-aiplatform
+vertexai
+sentence-transformers
+scikit-learn

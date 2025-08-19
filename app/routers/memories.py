@@ -1,0 +1,27 @@
+from fastapi import APIRouter
+from typing import List
+from sqlmodel import select
+from ..db import get_session
+from ..models import Memory
+
+router = APIRouter()
+
+
+@router.get("/")
+def list_memories(user_id: str) -> List[dict]:
+	with get_session() as db:
+		mems = db.exec(select(Memory).where(Memory.user_id == user_id).order_by(Memory.created_at.desc())).all()
+		out = []
+		for m in mems:
+			out.append({"id": m.id, "text": m.content, "importance": m.importance})
+		return out
+
+
+@router.post("/")
+def create_memory(user_id: str, text: str, importance: float = 0.5) -> dict:
+	with get_session() as db:
+		m = Memory(user_id=user_id, content=text, importance=importance)
+		db.add(m)
+		db.commit()
+		db.refresh(m)
+		return {"id": m.id}
