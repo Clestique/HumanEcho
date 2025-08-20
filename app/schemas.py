@@ -1,6 +1,8 @@
 from pydantic import BaseModel, Field
 from typing import Optional, List
 
+from app.models import Turn
+
 
 class CreateSessionRequest(BaseModel):
 	user_id: str
@@ -28,7 +30,9 @@ class SessionInfo(BaseModel):
 	user_id: str
 	summary: Optional[str]
 	turn_count: int
+	turns: List[Turn]
 
 
 class ListSessionsResponse(BaseModel):
 	sessions: List[SessionInfo]
+	turns: List[Turn]

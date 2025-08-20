@@ -81,13 +81,8 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 		max_input_tokens=input_budget,
 	)
 
-	# Generate
-	llm = LLMClient(
-		use_vertex=settings.vertex_use,
-		model_name=settings.vertex_model_name,
-		project=settings.google_cloud_project,
-		location=settings.google_cloud_location,
-	)
+	# Generate (Google AI Studio via API key)
+	llm = LLMClient(api_key=settings.gemini_api_key, model_name=settings.gemini_model_name)
 	assistant_obj = llm.generate_json(prompt, max_output_tokens=settings.reply_tokens_max)
 
 	# Persist assistant turn

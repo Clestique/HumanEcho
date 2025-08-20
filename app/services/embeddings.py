@@ -1,17 +1,48 @@
 from typing import List
+from ..config import settings
+import google.generativeai as genai
 
-try:
-	from sentence_transformers import SentenceTransformer
-	_model = SentenceTransformer("all-MiniLM-L6-v2")
-	extractor = "st"
-except Exception:
-	_model = None
-	extractor = "hash"
+
+_st_model = None
+_gemini_embed_model = None
+_use_gemini = False
+
+
+def _ensure_embed_backend() -> None:
+	global _st_model, _gemini_embed_model, _use_gemini
+	if _st_model is not None or _gemini_embed_model is not None:
+		return
+	# Prefer Gemini embeddings if API key is set
+	if getattr(settings, "gemini_api_key", None):
+		try:
+			genai.configure(api_key=settings.gemini_api_key)
+			_gemini_embed_model = settings.gemini_embed_model
+			_use_gemini = True
+			return
+		except Exception:
+			pass
+	# Sentence-transformers backend
+	try:
+		from sentence_transformers import SentenceTransformer
+		_st_model = SentenceTransformer("all-MiniLM-L6-v2")
+	except Exception:
+		_st_model = None
 
 
 def get_embeddings(texts: List[str]) -> List[List[float]]:
-	if _model is not None:
-		vecs = _model.encode(texts, normalize_embeddings=True).tolist()
+	_ensure_embed_backend()
+	if _use_gemini and _gemini_embed_model is not None:
+		try:
+			# google-generativeai currently expects single content per call; loop for list inputs
+			vectors: List[List[float]] = []
+			for t in texts:
+				resp = genai.embed_content(model=_gemini_embed_model, content=t)
+				vectors.append((resp.get("embedding") or {}).get("values", []))
+			return vectors
+		except Exception:
+			pass
+	if _st_model is not None:
+		vecs = _st_model.encode(texts, normalize_embeddings=True).tolist()
 		return vecs
 	# very weak fallback: bag-of-chars hashing to 256 dims
 	dim = 256

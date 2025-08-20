@@ -23,7 +23,7 @@ def list_sessions(user_id: str) -> ListSessionsResponse:
 		res = db.exec(select(ChatSession).where(ChatSession.user_id == user_id).order_by(ChatSession.updated_at.desc())).all()
 		return ListSessionsResponse(
 			sessions=[
-				SessionInfo(id=s.id, user_id=s.user_id, summary=s.summary, turn_count=s.turn_count)
+				SessionInfo(id=s.id, user_id=s.user_id, summary=s.summary, turn_count=s.turn_count, turns=s.turns)
 				for s in res
 			]
 		)
@@ -35,4 +35,4 @@ def get_session_info(session_id: int) -> SessionInfo:
 		s = db.get(ChatSession, session_id)
 		if not s:
 			raise HTTPException(status_code=404, detail="session not found")
-		return SessionInfo(id=s.id, user_id=s.user_id, summary=s.summary, turn_count=s.turn_count)
+		return SessionInfo(id=s.id, user_id=s.user_id, summary=s.summary, turn_count=s.turn_count, turns=s.turns)
