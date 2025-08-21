@@ -9,7 +9,7 @@ class ChatSession(SQLModel, table=True):
 	created_at: datetime = Field(default_factory=datetime.utcnow)
 	updated_at: datetime = Field(default_factory=datetime.utcnow)
 	summary: Optional[str] = None
-	summary_count: int = 0
+	summary_count: Optional[int] = 0
 	turn_count: int = 0
 
 	# emotional_profile: Optional[str] = None

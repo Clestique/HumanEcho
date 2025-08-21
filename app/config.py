@@ -27,7 +27,7 @@ class Settings(BaseSettings):
 	qdrant_collection: str = Field(default="memories")
 
 	# Google AI Studio (Gemini) API
-	gemini_api_key: Optional[str] = Field(default="AIzaSyD-alhL13_qp6oycqnXtJWtzxhGEGasA8k")
+	gemini_api_key: Optional[str] = Field(default=None)
 	gemini_model_name: str = Field(default="gemini-2.5-flash-lite")
 	gemini_embed_model: str = Field(default="text-embedding-004")
 

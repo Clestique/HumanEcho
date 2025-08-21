@@ -35,7 +35,7 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 	# Ensure session
 	session = _ensure_session(payload.user_id, payload.session_id)
 
-	# Persist user turn
+	# Persist user turn and increment turn_count
 	with get_session() as db:
 		session = db.get(ChatSession, session.id)
 		user_turn = Turn(session_id=session.id, role="user", content=payload.message)
@@ -43,16 +43,14 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 		session.turn_count += 1
 		db.add(session)
 		db.commit()
-
-	# Retrieve recent turns
-	with get_session() as db:
+		
+		# Get recent turns for context
 		turns: List[Turn] = db.exec(
 			select(Turn).where(Turn.session_id == session.id).order_by(Turn.created_at.desc()).limit(settings.recent_turns_max * 2)
 		).all()
 		turns = list(reversed(turns))
-		recent_pairs = [(t.role, t.content) for t in turns]
-		session = db.get(ChatSession, session.id)
-		session_summary = session.summary or None
+		recent_pairs = [(t.role, t.content) for t in turns]		
+		session_summary = session.summary or "No previous context available."
 
 	# Retrieve memories for user via vector search
 	with get_session() as db:
@@ -86,14 +84,14 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 	llm = LLMClient(api_key=settings.gemini_api_key, model_name=settings.gemini_model_name)
 	assistant_obj = llm.generate_json(prompt, max_output_tokens=settings.reply_tokens_max)
 
-	# Persist assistant turn
+	# Persist assistant turn and increment turn_count
 	assistant_text = assistant_obj.get("text") if isinstance(assistant_obj, dict) else str(assistant_obj)
 	with get_session() as db:
 		assistant_turn = Turn(session_id=session.id, role="assistant", content=assistant_text or "")
 		db.add(assistant_turn)
-		s = db.get(ChatSession, session.id)
-		s.turn_count += 1
-		db.add(s)
+		session = db.get(ChatSession, session.id)
+		session.turn_count += 1
+		db.add(session)
 		db.commit()
 
 	# Extract and persist new memories
@@ -111,10 +109,9 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 
 	# Summarize every n distinct turns
 	with get_session() as db:
-		updated = True
-		if session.turn_count - session.summary_count == settings.summarize_every_n_turns:
-			maybe_summarize(session.id)
-			session.summary_count += settings.summarize_every_n_turns
+		fresh_session = db.get(ChatSession, session.id)		
+		if fresh_session.turn_count - fresh_session.summary_count >= settings.summarize_every_n_turns:
+			updated = maybe_summarize(session.id)
 		else:
 			updated = False
 
