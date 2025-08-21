@@ -9,7 +9,12 @@ class ChatSession(SQLModel, table=True):
 	created_at: datetime = Field(default_factory=datetime.utcnow)
 	updated_at: datetime = Field(default_factory=datetime.utcnow)
 	summary: Optional[str] = None
+	summary_count: int = 0
 	turn_count: int = 0
+
+	# emotional_profile: Optional[str] = None
+	# unresolved_threads: Optional[str] = None
+	# style_preferences: Optional[str] = None
 
 	turns: list["Turn"] = Relationship(back_populates="session")
 

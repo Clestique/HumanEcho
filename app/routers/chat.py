@@ -47,9 +47,10 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 	# Retrieve recent turns
 	with get_session() as db:
 		turns: List[Turn] = db.exec(
-			select(Turn).where(Turn.session_id == session.id).order_by(Turn.created_at.asc())
+			select(Turn).where(Turn.session_id == session.id).order_by(Turn.created_at.desc()).limit(settings.recent_turns_max * 2)
 		).all()
-		recent_pairs = [(t.role, t.content) for t in turns[-settings.recent_turns_max * 2 :]]
+		turns = list(reversed(turns))
+		recent_pairs = [(t.role, t.content) for t in turns]
 		session = db.get(ChatSession, session.id)
 		session_summary = session.summary or None
 
@@ -108,15 +109,13 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 					db.add(m)
 				db.commit()
 
-	# Maybe summarize session to keep prompt small
+	# Summarize every n distinct turns
 	with get_session() as db:
-		all_turns: List[Turn] = db.exec(select(Turn).where(Turn.session_id == session.id).order_by(Turn.created_at.asc())).all()
-		pairs = [(t.role, t.content) for t in all_turns]
-		new_summary, updated = maybe_summarize(llm, pairs, session_summary, settings.summarize_every_n_turns)
-		if updated and new_summary:
-			s = db.get(ChatSession, session.id)
-			s.summary = new_summary
-			db.add(s)
-			db.commit()
+		updated = True
+		if session.turn_count - session.summary_count == settings.summarize_every_n_turns:
+			maybe_summarize(session.id)
+			session.summary_count += settings.summarize_every_n_turns
+		else:
+			updated = False
 
 	return ChatResponse(session_id=session.id, assistant_json=assistant_obj, summary_updated=bool(updated))

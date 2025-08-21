@@ -29,6 +29,7 @@ class SessionInfo(BaseModel):
 	id: int
 	user_id: str
 	summary: Optional[str]
+	summary_count: int
 	turn_count: int
 	turns: List[Turn]
 
