@@ -35,8 +35,6 @@ def list_memories(user_id: str) -> List[dict]:
                 "id": memory.id,
                 "user_id": memory.user_id,
                 "text": memory.content,
-                "importance": memory.importance,
-                "type": memory.type,
                 "embedding_dimension": embedding_dim
             })
         
@@ -74,8 +72,6 @@ def get_memory(memory_id: int, user_id: str) -> dict:
             "id": memory.id,
             "user_id": memory.user_id,
             "text": memory.content,
-            "importance": memory.importance,
-            "type": memory.type,
             "embedding_dimension": embedding_dim
         }
 
@@ -102,9 +98,9 @@ def delete_memory(memory_id: int, user_id: str) -> dict:
 
 
 @router.post("/")
-def create_memory(user_id: str, text: str, importance: float = 0.5, type: str = "inserted") -> dict:
+def create_memory(user_id: str, text: str) -> dict:
     """
-    Create a new memory with user_id, text, importance, and type.
+    Create a new memory with user_id and text.
     """
     from ..services.embeddings import generate_embeddings
     
@@ -115,9 +111,7 @@ def create_memory(user_id: str, text: str, importance: float = 0.5, type: str = 
         memory = Memory(
             user_id=user_id,
             content=text,
-            content_vec=embedding,
-            importance=importance,
-            type=type
+            content_vec=embedding
         )
         db_session.add(memory)
         db_session.commit()
@@ -126,7 +120,41 @@ def create_memory(user_id: str, text: str, importance: float = 0.5, type: str = 
         return {
             "id": memory.id,
             "user_id": memory.user_id,
-            "text": memory.content,
-            "importance": memory.importance,
-            "type": memory.type
+            "text": memory.content
         }
+
+
+@router.get("/search/{query}")
+def search_memories(query: str, user_id: str, top_k: int = 5, similarity_threshold: float = 0.6) -> List[dict]:
+    """
+    Search memories by similarity to a query text for a specific user.
+    user_id is required to ensure the user can only search their own memories.
+    """
+    from ..services.embeddings import generate_embeddings
+    
+    query_embedding = generate_embeddings(query)
+    
+    with Session(engine) as db_session:
+        # Search for similar memories for the specific user
+        results = db_session.query(
+            Memory,
+            Memory.content_vec.cosine_distance(query_embedding).label('distance')
+        ).filter(
+            Memory.user_id == user_id
+        ).order_by(
+            'distance'
+        ).limit(top_k).all()
+        
+        out = []
+        for memory, distance in results:
+            similarity = 1 - distance
+            if similarity >= similarity_threshold:
+                out.append({
+                    "id": memory.id,
+                    "user_id": memory.user_id,
+                    "text": memory.content,
+                    "similarity": round(similarity, 3),
+                    "distance": round(distance, 3)
+                })
+        
+        return out
