@@ -1,6 +1,7 @@
-from typing import List
+from typing import List, Optional
 from ..config import settings
 import google.generativeai as genai
+import numpy as np
 
 
 _st_model = None
@@ -55,3 +56,17 @@ def get_embeddings(texts: List[str]) -> List[List[float]]:
 		norm = sum(v * v for v in acc) ** 0.5 or 1.0
 		vectors.append([v / norm for v in acc])
 	return vectors
+
+
+def vector_to_bytes(vector: List[float]) -> bytes:
+	"""Serialize a vector to bytes (float32) for compact DB storage."""
+	arr = np.asarray(vector, dtype=np.float32)
+	return arr.tobytes()
+
+
+def bytes_to_vector(blob: Optional[bytes]) -> List[float]:
+	"""Deserialize bytes (float32) back to a Python list of floats."""
+	if not blob:
+		return []
+	arr = np.frombuffer(blob, dtype=np.float32)
+	return arr.tolist()

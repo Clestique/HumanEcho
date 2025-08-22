@@ -20,6 +20,7 @@ class Settings(BaseSettings):
 	vector_dim: int = Field(default=768)  # gemini text-embedding-004
 	vector_top_k: int = Field(default=5)
 	vector_min_sim: float = Field(default=0.35)
+	vector_top_p: float = Field(default=1.0)  # nucleus proportion of similarity mass (1.0 disables)
 
 	# Qdrant
 	qdrant_url: Optional[str] = Field(default="None")

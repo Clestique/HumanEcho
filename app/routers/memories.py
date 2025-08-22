@@ -3,6 +3,8 @@ from typing import List
 from sqlmodel import select
 from ..db import get_session
 from ..models import Memory
+from ..services.embeddings import get_embeddings, vector_to_bytes
+from ..services.vectorstore import store
 
 router = APIRouter()
 
@@ -20,8 +22,12 @@ def list_memories(user_id: str) -> List[dict]:
 @router.post("/")
 def create_memory(user_id: str, text: str, importance: float = 0.5) -> dict:
 	with get_session() as db:
-		m = Memory(user_id=user_id, content=text, importance=importance)
+		# Compute embedding once at write time and persist
+		vec = get_embeddings([text])[0]
+		m = Memory(user_id=user_id, content=text, importance=importance, embedding=vector_to_bytes(vec))
 		db.add(m)
 		db.commit()
 		db.refresh(m)
+		# Upsert into vector store using stable id
+		store.upsert(f"mem:{m.id}", vec)
 		return {"id": m.id}

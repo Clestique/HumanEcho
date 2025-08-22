@@ -1,4 +1,4 @@
-from typing import List, Tuple, Optional
+from typing import List, Tuple, Optional, Iterable
 from math import sqrt
 
 try:
@@ -89,6 +89,15 @@ class QdrantVectorStore:
 			else:
 				pairs.append((f"mem:{r.id}", float(r.score)))
 		return pairs
+
+
+def backfill_vectors(pairs: Iterable[tuple[str, list[float]]]) -> None:
+	"""Efficiently upsert many id->vector pairs into the global store.
+
+	For the local store this is a simple loop; for Qdrant we could batch in the future.
+	"""
+	for iid, vec in pairs:
+		store.upsert(iid, vec)
 
 
 # Global store instance; initialized on startup

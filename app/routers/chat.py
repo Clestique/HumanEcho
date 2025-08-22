@@ -4,14 +4,13 @@ from typing import List
 from ..schemas import ChatRequest, ChatResponse
 from ..db import get_session
 from ..models import ChatSession, Turn, Memory
-from ..services.embeddings import get_embeddings
+from ..services.embeddings import get_embeddings, vector_to_bytes
 from ..services.vectorstore import store
 from ..services.prompt_builder import build_prompt
 from ..services.llm import LLMClient
 from ..services.summarizer import maybe_summarize
 from ..services.memory_extractor import extract_memories
 from ..config import settings
-from ..utils.tokens import estimate_tokens
 
 router = APIRouter()
 
@@ -52,23 +51,34 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 		recent_pairs = [(t.role, t.content) for t in turns]		
 		session_summary = session.summary or "No previous context available."
 
-	# Retrieve memories for user via vector search
+	# Retrieve memories for user via vector search (embed query only)
 	with get_session() as db:
 		mems: List[Memory] = db.exec(select(Memory).where(Memory.user_id == payload.user_id)).all()
-		plaintext_mems = [m.content for m in mems]
-		texts = plaintext_mems + [payload.message]
-		vecs = get_embeddings(texts)
-		query_vec = vecs[-1]
-		for i, _mem_text in enumerate(plaintext_mems):
-			store.upsert(f"mem:{mems[i].id}", vecs[i])
+		query_vec = get_embeddings([payload.message])[0]
 		retrieved = store.search(query_vec, top_k=settings.vector_top_k, min_sim=settings.vector_min_sim)
+		# Optional nucleus/top-p filtering over similarity scores
+		if settings.vector_top_p < 1.0 and retrieved:
+			total = sum(max(s, 0.0) for _, s in retrieved)
+			if total > 0:
+				acc = 0.0
+				trimmed = []
+				for iid, s in retrieved:
+					acc += max(s, 0.0)
+					trimmed.append((iid, s))
+					if acc / total >= settings.vector_top_p:
+						break
+				retrieved = trimmed
 		retrieved_texts = []
+		retrieved_ids = set()
 		for iid, _score in retrieved:
-			mid = int(iid.split(":")[1])
-			for j, m in enumerate(mems):
-				if m.id == mid:
-					retrieved_texts.append(m.content)
-					break
+			try:
+				mid = int(iid.split(":")[1])
+				retrieved_ids.add(mid)
+			except Exception:
+				continue
+		for m in mems:
+			if m.id in retrieved_ids:
+				retrieved_texts.append(m.content)
 
 	# Build prompt with budgets
 	input_budget = 4096 - settings.reply_tokens_max
@@ -94,18 +104,23 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 		db.add(session)
 		db.commit()
 
-	# Extract and persist new memories
+	# Extract and persist new memories (compute embeddings at write time)
 	facts = extract_memories(llm, payload.message, assistant_text or "")
 	if facts:
 		with get_session() as db:
 			existing = db.exec(select(Memory).where(Memory.user_id == payload.user_id)).all()
 			existing_plain = set((m.content or "").strip().lower() for m in existing)
-			for fact in facts:
-				key = fact.strip().lower()
-				if key and key not in existing_plain:
-					m = Memory(user_id=payload.user_id, content=fact, importance=0.6)
+			new_facts = [f for f in facts if f.strip().lower() and f.strip().lower() not in existing_plain]
+			if new_facts:
+				vectors = get_embeddings(new_facts)
+				for fact_text, vec in zip(new_facts, vectors):
+					m = Memory(user_id=payload.user_id, content=fact_text, importance=0.6, embedding=vector_to_bytes(vec))
 					db.add(m)
 				db.commit()
+				db.refresh(m)
+				# Upsert to vector DB once per new memory
+				store.upsert(f"mem:{m.id}", vec)
+				print(f"New memory: {m.id} - {m.content}")
 
 	# Summarize every n distinct turns
 	with get_session() as db:
