@@ -17,15 +17,10 @@ class Settings(BaseSettings):
 
 	# Vector store
 	vector_backend: str = Field(default="local")  # local or qdrant
-	vector_dim: int = Field(default=768)  # gemini text-embedding-004
-	vector_top_k: int = Field(default=5)
-	vector_min_sim: float = Field(default=0.35)
-	vector_top_p: float = Field(default=1.0)  # nucleus proportion of similarity mass (1.0 disables)
-
-	# Qdrant
-	qdrant_url: Optional[str] = Field(default="None")
-	qdrant_api_key: Optional[str] = Field(default="None")
-	qdrant_collection: str = Field(default="memories")
+	dim: int = Field(default=768)  # gemini text-embedding-004
+	top_k: int = Field(default=5)
+	min_similarity: float = Field(default=0.35)
+	top_p: float = Field(default=1.0)  # nucleus proportion of similarity mass (1.0 disables)
 
 	# Google AI Studio (Gemini) API
 	gemini_api_key: Optional[str] = Field(default=None)

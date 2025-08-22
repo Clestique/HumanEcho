@@ -29,8 +29,10 @@ class Memory(Base):
     id = Column(Integer, primary_key=True)
     user_id = Column(String(255), nullable=False, index=True)  # User identifier
     content = Column(String(255), nullable=False)
-    content_vec = Column(VectorType(dim=settings.vector_dim))
+    content_vec = Column(VectorType(dim=settings.dim))
     importance = Column(Float, default=0.5)  # Importance score (0.0 to 1.0)
     type = Column(String(50), default="extracted")  # Type: "extracted", "inserted", "guessed"
 
-Base.metadata.create_all(engine)
+# Drop and recreate the table to include new columns
+Base.metadata.drop_all(engine)  # This will drop the existing table
+Base.metadata.create_all(engine)  # This will create the table with new schema

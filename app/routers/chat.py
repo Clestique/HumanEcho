@@ -109,8 +109,8 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 			print('  - No memories found in database')
 
 		# Add top and similarity threshold parameters
-		top_k = 5  # Number of top memories to retrieve
-		similarity_threshold = 0.6  # Minimum similarity threshold (1 - distance)
+		top_k = settings.top_k  # Number of top memories to retrieve
+		similarity_threshold = settings.min_similarity  # Minimum similarity threshold (1 - distance)
 		
 		# Retrieve memories with top_k and similarity threshold
 		retrieved_memories = []
@@ -164,9 +164,7 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 		data.append({
 			'text': text,
 			'embedding': embedding,
-			'user_id': payload.user_id,
-			'importance': 0.6,  # Default importance for extracted memories
-			'type': 'extracted'  # Type for memories extracted from conversation
+			'user_id': payload.user_id
 		})
 
 	with Session(engine) as db_session:
@@ -176,9 +174,7 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 			db_session.add(Memory(
 				user_id=item['user_id'],
 				content=item['text'],
-				content_vec=item['embedding'],
-				importance=item['importance'],
-				type=item['type']
+				content_vec=item['embedding']
 			))
 		db_session.commit()
 
