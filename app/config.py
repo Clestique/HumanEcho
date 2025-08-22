@@ -37,5 +37,9 @@ class Settings(BaseSettings):
 	recent_turns_max: int = Field(default=6)
 	summarize_every_n_turns: int = Field(default=10)
 
+	# Jina AI API
+	jina_api_key: Optional[str] = Field(default=None)
+	tidb_database_url: Optional[str] = Field(default=None)
+
 
 settings = Settings()

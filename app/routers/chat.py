@@ -3,14 +3,17 @@ from sqlmodel import select
 from typing import List
 from ..schemas import ChatRequest, ChatResponse
 from ..db import get_session
-from ..models import ChatSession, Turn, Memory
-from ..services.embeddings import get_embeddings, vector_to_bytes
-from ..services.vectorstore import store
+from ..models import ChatSession, Turn
 from ..services.prompt_builder import build_prompt
 from ..services.llm import LLMClient
 from ..services.summarizer import maybe_summarize
 from ..services.memory_extractor import extract_memories
 from ..config import settings
+from sqlalchemy.orm import Session
+from ..services.embeddings import generate_embeddings
+from ..services.vectorstore import engine
+from ..services.vectorstore import Memory
+
 
 router = APIRouter()
 
@@ -52,40 +55,88 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 		session_summary = session.summary or "No previous context available."
 
 	# Retrieve memories for user via vector search (embed query only)
-	with get_session() as db:
-		mems: List[Memory] = db.exec(select(Memory).where(Memory.user_id == payload.user_id)).all()
-		query_vec = get_embeddings([payload.message])[0]
-		retrieved = store.search(query_vec, top_k=settings.vector_top_k, min_sim=settings.vector_min_sim)
-		# Optional nucleus/top-p filtering over similarity scores
-		if settings.vector_top_p < 1.0 and retrieved:
-			total = sum(max(s, 0.0) for _, s in retrieved)
-			if total > 0:
-				acc = 0.0
-				trimmed = []
-				for iid, s in retrieved:
-					acc += max(s, 0.0)
-					trimmed.append((iid, s))
-					if acc / total >= settings.vector_top_p:
-						break
-				retrieved = trimmed
-		retrieved_texts = []
-		retrieved_ids = set()
-		for iid, _score in retrieved:
-			try:
-				mid = int(iid.split(":")[1])
-				retrieved_ids.add(mid)
-			except Exception:
-				continue
-		for m in mems:
-			if m.id in retrieved_ids:
-				retrieved_texts.append(m.content)
+	# with get_session() as db:
+	# 	mems: List[Memory] = db.exec(select(Memory).where(Memory.user_id == payload.user_id)).all()
+	# 	query_vec = get_embeddings([payload.message])[0]
+	# 	retrieved = store.search(query_vec, top_k=settings.vector_top_k, min_sim=settings.vector_min_sim)
+	# 	# Optional nucleus/top-p filtering over similarity scores
+	# 	if settings.vector_top_p < 1.0 and retrieved:
+	# 		total = sum(max(s, 0.0) for _, s in retrieved)
+	# 		if total > 0:
+	# 			acc = 0.0
+	# 			trimmed = []
+	# 			for iid, s in retrieved:
+	# 				acc += max(s, 0.0)
+	# 				trimmed.append((iid, s))
+	# 				if acc / total >= settings.vector_top_p:
+	# 					break
+	# 			retrieved = trimmed
+	# 	retrieved_texts = []
+	# 	retrieved_ids = set()
+	# 	for iid, _score in retrieved:
+	# 		try:
+	# 			mid = int(iid.split(":")[1])
+	# 			retrieved_ids.add(mid)
+	# 		except Exception:
+	# 			continue
+	# 	for m in mems:
+	# 		if m.id in retrieved_ids:
+	# 			retrieved_texts.append(m.content)
+	
+	query_embedding = generate_embeddings(payload.message)
+	with Session(engine) as db_session:
+		print('- List All Memories and Their Distances to the Query:')
+		for doc, distance in db_session.query(
+			Memory,
+			Memory.content_vec.cosine_distance(query_embedding).label('distance')
+		).all():
+			print(f'  - distance: {distance}\n'
+				f'    content: {doc.content}')
+
+		print('- The Most Relevant Memory and Its Distance to the Query:')
+		result = db_session.query(
+			Memory,
+			Memory.content_vec.cosine_distance(query_embedding).label('distance')
+		).order_by(
+			'distance'
+		).limit(1).first()
+		
+		if result is not None:
+			doc, distance = result
+			print(f'  - distance: {distance}\n'
+				f'    content: {doc.content}')
+		else:
+			print('  - No memories found in database')
+
+		# Add top and similarity threshold parameters
+		top_k = 5  # Number of top memories to retrieve
+		similarity_threshold = 0.6  # Minimum similarity threshold (1 - distance)
+		
+		# Retrieve memories with top_k and similarity threshold
+		retrieved_memories = []
+		relevant_docs = db_session.query(
+			Memory,
+			Memory.content_vec.cosine_distance(query_embedding).label('distance')
+		).order_by(
+			'distance'
+		).limit(top_k).all()
+		
+		for doc, distance in relevant_docs:
+			similarity = 1 - distance  # Convert distance to similarity
+			if similarity >= similarity_threshold:
+				retrieved_memories.append(doc.content)
+				print(f'  - Retrieved memory (similarity: {similarity:.3f}): {doc.content}')
+
+		if not retrieved_memories:
+			print('  - No memories met the similarity threshold')
+
 
 	# Build prompt with budgets
 	input_budget = 4096 - settings.reply_tokens_max
 	prompt = build_prompt(
 		recent_turns=recent_pairs,
 		session_summary=session_summary,
-		retrieved_memories=retrieved_texts,
+		retrieved_memories=retrieved_memories,
 		user_message=payload.message,
 		max_input_tokens=input_budget,
 	)
@@ -106,21 +157,30 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 
 	# Extract and persist new memories (compute embeddings at write time)
 	facts = extract_memories(llm, payload.message, assistant_text or "")
-	if facts:
-		with get_session() as db:
-			existing = db.exec(select(Memory).where(Memory.user_id == payload.user_id)).all()
-			existing_plain = set((m.content or "").strip().lower() for m in existing)
-			new_facts = [f for f in facts if f.strip().lower() and f.strip().lower() not in existing_plain]
-			if new_facts:
-				vectors = get_embeddings(new_facts)
-				for fact_text, vec in zip(new_facts, vectors):
-					m = Memory(user_id=payload.user_id, content=fact_text, importance=0.6, embedding=vector_to_bytes(vec))
-					db.add(m)
-				db.commit()
-				db.refresh(m)
-				# Upsert to vector DB once per new memory
-				store.upsert(f"mem:{m.id}", vec)
-				print(f"New memory: {m.id} - {m.content}")
+	data = []
+	for text in facts:
+		# Generate the embedding for the text via Jina AI API.
+		embedding = generate_embeddings(text)
+		data.append({
+			'text': text,
+			'embedding': embedding,
+			'user_id': payload.user_id,
+			'importance': 0.6,  # Default importance for extracted memories
+			'type': 'extracted'  # Type for memories extracted from conversation
+		})
+
+	with Session(engine) as db_session:
+		print('- Inserting Data to TiDB...')
+		for item in data:
+			print(f'  - Inserting: {item["text"]}')
+			db_session.add(Memory(
+				user_id=item['user_id'],
+				content=item['text'],
+				content_vec=item['embedding'],
+				importance=item['importance'],
+				type=item['type']
+			))
+		db_session.commit()
 
 	# Summarize every n distinct turns
 	with get_session() as db:
