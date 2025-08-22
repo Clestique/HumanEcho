@@ -8,7 +8,8 @@ python-dotenv
 httpx
 numpy
 orjson
-psycopg[binary]
+psycopg2-binary
+pymysql
 # Optional: Vertex AI + embeddings (guarded by env flags)
 google-cloud-aiplatform
 vertexai
@@ -16,3 +17,6 @@ sentence-transformers
 scikit-learn
 qdrant-client
 google-generativeai
+
+requests
+tidb-vector>=0.0.9

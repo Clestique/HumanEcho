@@ -15,38 +15,63 @@ def extract_memories(llm: LLMClient, user_text: str, assistant_text: str) -> Lis
     Analyze this conversation turn and extract 1-3 concise, factual statements about the user. Focus on:
     - Personal preferences (likes, dislikes, preferences)
     - Background information (job, location, family, etc.)
-	- Goals or intentions
-	- Important facts or constraints
-	- Behavioral patterns or habits
+    - Goals or intentions
+    - Important facts or constraints
+    - Behavioral patterns or habits
 
-	User: {user_text}
-	Assistant: {assistant_text}
+    User: {user_text}
+    Assistant: {assistant_text}
 
-	Extract only factual, verifiable information. Avoid opinions, temporary states, or vague statements.
-	Format each memory as a clear, concise sentence starting with "The user" or "User".
+    Extract only factual, verifiable information. Avoid opinions, temporary states, or vague statements.
+    Format each memory as a clear, concise sentence starting with "The user" or "User".
 
-	Return a JSON array of strings, each containing one memory statement. If no meaningful memories are found, return an empty array [].
+    Return a JSON array of strings, each containing one memory statement. If no meaningful memories are found, return an empty array [].
 
-	Example output:
-	["The user prefers vegetarian food", "The user works as a software engineer", "The user lives in Boston"]
+    Example output:
+    ["The user prefers vegetarian food", "The user works as a software engineer", "The user lives in Boston"]
 
-	Memories:"""
+    Memories:"""
 
     try:
         response = llm.generate_json(prompt, max_output_tokens=200)
 
-        # Handle different response formats
+        # Handle the LLM response format
         if isinstance(response, dict):
-            # If LLM returns structured JSON
-            if "memories" in response:
-                memories = response["memories"]
-            elif "text" in response:
-                memories = response["text"]
+            # Check if the response has the expected LLM format
+            if "text" in response:
+                # The LLM returned its standard format, try to parse the text as JSON
+                text_content = response["text"]
+                try:
+                    import json
+                    # Try to find JSON array in the text
+                    if "[" in text_content and "]" in text_content:
+                        start = text_content.find("[")
+                        end = text_content.rfind("]") + 1
+                        if start >= 0 and end > start:
+                            json_str = text_content[start:end]
+                            memories = json.loads(json_str)
+                            if isinstance(memories, list):
+                                return _clean_memories(memories)
+                except Exception:
+                    pass
+                
+                # If JSON parsing fails, try to extract sentences from the text
+                sentences = text_content.split(".")
+                memories = []
+                for sentence in sentences:
+                    sentence = sentence.strip()
+                    if sentence and len(sentence) > 10 and len(sentence) < 200:
+                        # Check if it looks like a memory statement
+                        if any(keyword in sentence.lower() for keyword in ["user", "prefers", "likes", "works", "lives", "wants", "needs"]):
+                            memories.append(sentence)
+                return _clean_memories(memories[:3])
             else:
                 # Try to parse as array directly
                 memories = response.get("result", [])
+                if isinstance(memories, list):
+                    return _clean_memories(memories)
         elif isinstance(response, list):
-            memories = response
+            return _clean_memories(response)
         else:
             # Fallback: try to extract from text response
             text = str(response)
@@ -57,31 +82,35 @@ def extract_memories(llm: LLMClient, user_text: str, assistant_text: str) -> Lis
                 if start >= 0 and end > start:
                     try:
                         import json
-
                         memories = json.loads(text[start:end])
-                    except:
-                        memories = []
-            else:
-                memories = []
+                        if isinstance(memories, list):
+                            return _clean_memories(memories)
+                    except Exception:
+                        pass
 
-        # Validate and clean memories
-        if not isinstance(memories, list):
-            memories = []
-
-        cleaned_memories = []
-        for memory in memories:
-            if isinstance(memory, str) and memory.strip():
-                # Clean up the memory text
-                cleaned = memory.strip()
-                if len(cleaned) > 10 and len(cleaned) < 200:  # Reasonable length
-                    cleaned_memories.append(cleaned)
-
-        return cleaned_memories[:3]  # Limit to 3 memories
+        # If all else fails, use fallback extraction
+        return _fallback_extraction(user_text, assistant_text)
 
     except Exception as e:
         # Fallback to basic heuristic if LLM fails
         print(f"Memory extraction failed: {e}")
         return _fallback_extraction(user_text, assistant_text)
+
+
+def _clean_memories(memories: List[str]) -> List[str]:
+    """Clean and validate memory strings."""
+    cleaned_memories = []
+    for memory in memories:
+        if isinstance(memory, str) and memory.strip():
+            # Clean up the memory text
+            cleaned = memory.strip()
+            # Remove quotes if present
+            if cleaned.startswith('"') and cleaned.endswith('"'):
+                cleaned = cleaned[1:-1]
+            if len(cleaned) > 10 and len(cleaned) < 200:  # Reasonable length
+                cleaned_memories.append(cleaned)
+    
+    return cleaned_memories[:3]  # Limit to 3 memories
 
 
 def _fallback_extraction(user_text: str, assistant_text: str) -> List[str]:
