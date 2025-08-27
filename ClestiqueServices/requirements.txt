@@ -20,3 +20,8 @@ google-generativeai
 
 requests
 tidb-vector>=0.0.9
+google-genai>=1.0.0
+opencv-python
+pyaudio
+Pillow
+mss
