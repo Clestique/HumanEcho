@@ -39,11 +39,7 @@ export const WS_BASE_URL = (() => {
   try {
     const url = new URL(API_BASE_URL);
     const protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${protocol}//${url.host}`;
-  } catch (e) {
-    // Fallback: naive replacement
-    if (API_BASE_URL.startsWith('https://')) return API_BASE_URL.replace('https://', 'wss://');
-    if (API_BASE_URL.startsWith('http://')) return API_BASE_URL.replace('http://', 'ws://');
-    return API_BASE_URL;
-  }
+    const derived = `${protocol}//${url.host}`;
+    return derived;
+  } catch (e) { return API_BASE_URL; }
 })();

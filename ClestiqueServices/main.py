@@ -3,7 +3,6 @@ from fastapi.middleware.cors import CORSMiddleware
 import time
 from db import init_db
 from routers import chat, sessions
-from routers import stream
 from routers import memories
 
 app = FastAPI(title="Clestique Health Assistant API", version="0.1.0")
@@ -38,7 +37,6 @@ def on_startup() -> None:
 app.include_router(sessions.router, prefix="/v1/sessions", tags=["sessions"])
 app.include_router(chat.router, prefix="/v1/chat", tags=["chat"])
 app.include_router(memories.router, prefix="/v1/memories", tags=["memories"])
-app.include_router(stream.router, prefix="/v1/stream", tags=["stream"])
 
 @app.get("/health")
 def health() -> dict:

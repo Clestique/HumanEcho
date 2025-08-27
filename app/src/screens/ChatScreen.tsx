@@ -32,6 +32,7 @@ const ChatScreen: React.FC<ChatScreenProps> = ({ navigation }) => {
   const [isLoading, setIsLoading] = useState(false);
   const { userProfile } = useUser();
   const flatListRef = useRef<FlatList>(null);
+  const [inputBarHeight, setInputBarHeight] = useState<number>(60);
 
   const sendMessage = async () => {
     if (!inputText.trim() || isLoading) return;
@@ -185,11 +186,9 @@ const ChatScreen: React.FC<ChatScreenProps> = ({ navigation }) => {
     }
   };
 
-  useEffect(() => {
-    if (messages.length > 0) {
-      flatListRef.current?.scrollToEnd({ animated: true });
-    }
-  }, [messages]);
+  const handleListContentSizeChange = () => {
+    flatListRef.current?.scrollToEnd({ animated: true });
+  };
 
   const handleNotificationPress = () => {
     Alert.alert('Notifications', 'Notification feature coming soon!');
@@ -210,7 +209,12 @@ const ChatScreen: React.FC<ChatScreenProps> = ({ navigation }) => {
           renderItem={renderMessage}
           keyExtractor={(item) => item.id.toString()}
           style={styles.messagesList}
-          contentContainerStyle={styles.messagesContent}
+          contentContainerStyle={[styles.messagesContent, { paddingBottom: inputBarHeight + 8 }]}
+          keyboardShouldPersistTaps="handled"
+          onContentSizeChange={handleListContentSizeChange}
+          initialNumToRender={12}
+          windowSize={10}
+          removeClippedSubviews={true}
           ListFooterComponent={renderLoadingIndicator}
           ListEmptyComponent={() => {
             try {
@@ -226,7 +230,15 @@ const ChatScreen: React.FC<ChatScreenProps> = ({ navigation }) => {
           showsVerticalScrollIndicator={false}
         />
         
-        <View style={styles.inputContainer}>
+        <View
+          style={styles.inputContainer}
+          onLayout={(e) => {
+            const { height } = e.nativeEvent.layout;
+            if (height && Math.abs(height - inputBarHeight) > 1) {
+              setInputBarHeight(height);
+            }
+          }}
+        >
           <TextInput
             style={styles.textInput}
             value={inputText}
