@@ -54,34 +54,6 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 		recent_pairs = [(t.role, t.content) for t in turns]		
 		session_summary = session.summary or "No previous context available."
 
-	# Retrieve memories for user via vector search (embed query only)
-	# with get_session() as db:
-	# 	mems: List[Memory] = db.exec(select(Memory).where(Memory.user_id == payload.user_id)).all()
-	# 	query_vec = get_embeddings([payload.message])[0]
-	# 	retrieved = store.search(query_vec, top_k=settings.vector_top_k, min_sim=settings.vector_min_sim)
-	# 	# Optional nucleus/top-p filtering over similarity scores
-	# 	if settings.vector_top_p < 1.0 and retrieved:
-	# 		total = sum(max(s, 0.0) for _, s in retrieved)
-	# 		if total > 0:
-	# 			acc = 0.0
-	# 			trimmed = []
-	# 			for iid, s in retrieved:
-	# 				acc += max(s, 0.0)
-	# 				trimmed.append((iid, s))
-	# 				if acc / total >= settings.vector_top_p:
-	# 					break
-	# 			retrieved = trimmed
-	# 	retrieved_texts = []
-	# 	retrieved_ids = set()
-	# 	for iid, _score in retrieved:
-	# 		try:
-	# 			mid = int(iid.split(":")[1])
-	# 			retrieved_ids.add(mid)
-	# 		except Exception:
-	# 			continue
-	# 	for m in mems:
-	# 		if m.id in retrieved_ids:
-	# 			retrieved_texts.append(m.content)
 	
 	query_embedding = generate_embeddings(payload.message)
 	with Session(engine) as db_session:
@@ -155,6 +127,7 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 		db.add(session)
 		db.commit()
 
+
 	# Extract and persist new memories (compute embeddings at write time)
 	facts = extract_memories(llm, payload.message, assistant_text or "")
 	data = []
@@ -177,6 +150,7 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 				content_vec=item['embedding']
 			))
 		db_session.commit()
+
 
 	# Summarize every n distinct turns
 	with get_session() as db:
