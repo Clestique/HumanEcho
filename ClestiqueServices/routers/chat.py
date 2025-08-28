@@ -9,10 +9,8 @@ from services.llm import LLMClient
 from services.summarizer import maybe_summarize
 from services.memory_extractor import extract_memories
 from config import settings
-from sqlalchemy.orm import Session
 from services.embeddings import generate_embeddings
-from services.vectorstore import engine
-from services.vectorstore import Memory
+from services.vectorstore import search_memories, add_memory
 
 
 router = APIRouter()
@@ -48,59 +46,28 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 		
 		# Get recent turns for context
 		turns: List[Turn] = db.exec(
-			select(Turn).where(Turn.session_id == session.id).order_by(Turn.created_at.desc()).limit(settings.recent_turns_max * 2)
+			select(Turn).where(Turn.session_id == session.id).order_by(Turn.created_at.desc()).limit((session.turn_count-session.summary_count)/2)
 		).all()
 		turns = list(reversed(turns))
 		recent_pairs = [(t.role, t.content) for t in turns]		
 		session_summary = session.summary or "No previous context available."
 
 	
+	# Generate query embedding and search for relevant memories
 	query_embedding = generate_embeddings(payload.message)
-	with Session(engine) as db_session:
-		print('- List All Memories and Their Distances to the Query:')
-		for doc, distance in db_session.query(
-			Memory,
-			Memory.content_vec.cosine_distance(query_embedding).label('distance')
-		).all():
-			print(f'  - distance: {distance}\n'
-				f'    content: {doc.content}')
-
-		print('- The Most Relevant Memory and Its Distance to the Query:')
-		result = db_session.query(
-			Memory,
-			Memory.content_vec.cosine_distance(query_embedding).label('distance')
-		).order_by(
-			'distance'
-		).limit(1).first()
-		
-		if result is not None:
-			doc, distance = result
-			print(f'  - distance: {distance}\n'
-				f'    content: {doc.content}')
-		else:
-			print('  - No memories found in database')
-
-		# Add top and similarity threshold parameters
-		top_k = settings.top_k  # Number of top memories to retrieve
-		similarity_threshold = settings.min_similarity  # Minimum similarity threshold (1 - distance)
-		
-		# Retrieve memories with top_k and similarity threshold
-		retrieved_memories = []
-		relevant_docs = db_session.query(
-			Memory,
-			Memory.content_vec.cosine_distance(query_embedding).label('distance')
-		).order_by(
-			'distance'
-		).limit(top_k).all()
-		
-		for doc, distance in relevant_docs:
-			similarity = 1 - distance  # Convert distance to similarity
-			if similarity >= similarity_threshold:
-				retrieved_memories.append(doc.content)
-				print(f'  - Retrieved memory (similarity: {similarity:.3f}): {doc.content}')
-
-		if not retrieved_memories:
-			print('  - No memories met the similarity threshold')
+	print('- Searching for relevant memories...')
+	memory_results = search_memories(
+		query_embedding=query_embedding,
+		user_id=payload.user_id,
+		top_k=settings.top_k,
+		similarity_threshold=settings.min_similarity
+	)
+	retrieved_memories = []
+	for content, similarity in memory_results:
+		retrieved_memories.append(content)
+		print(f'  - Retrieved memory (similarity: {similarity:.3f}): {content}')
+	if not retrieved_memories:
+		print('  - No memories met the similarity threshold')
 
 
 	# Build prompt with budgets
@@ -129,27 +96,17 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 
 
 	# Extract and persist new memories (compute embeddings at write time)
-	facts = extract_memories(llm, payload.message, assistant_text or "")
-	data = []
+	facts = extract_memories(llm, payload.message)
+	print('- Storing new memories in Qdrant...')
 	for text in facts:
-		# Generate the embedding for the text via Jina AI API.
+		# Generate the embedding for the text using text-embedding-3-large
 		embedding = generate_embeddings(text)
-		data.append({
-			'text': text,
-			'embedding': embedding,
-			'user_id': payload.user_id
-		})
-
-	with Session(engine) as db_session:
-		print('- Inserting Data to TiDB...')
-		for item in data:
-			print(f'  - Inserting: {item["text"]}')
-			db_session.add(Memory(
-				user_id=item['user_id'],
-				content=item['text'],
-				content_vec=item['embedding']
-			))
-		db_session.commit()
+		# Store in Qdrant
+		add_memory(
+			user_id=payload.user_id,
+			content=text,
+			embedding=embedding
+		)
 
 
 	# Summarize every n distinct turns

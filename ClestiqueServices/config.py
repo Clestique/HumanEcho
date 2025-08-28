@@ -16,8 +16,7 @@ class Settings(BaseSettings):
 	database_url: str = Field(default="None")
 
 	# Vector store
-	vector_backend: str = Field(default="local")  # local or qdrant
-	dim: int = Field(default=768)  # gemini text-embedding-004
+	dim: int = Field(default=3072)  # text-embedding-3-large dimensions
 	top_k: int = Field(default=5)
 	min_similarity: float = Field(default=0.35)
 	top_p: float = Field(default=1.0)  # nucleus proportion of similarity mass (1.0 disables)
@@ -27,18 +26,15 @@ class Settings(BaseSettings):
 	gemini_model_name: str = Field(default="gemini-2.5-flash-lite")
 	gemini_embed_model: str = Field(default="text-embedding-004")
 
-	# Live API (streaming)
-	gemini_live_model_name: str = Field(default="models/gemini-2.5-flash-live-preview")
-	gemini_live_voice: str = Field(default="Puck")
+	# OpenAI API (for text-embedding-3-large)
+	openai_api_key: Optional[str] = Field(default=None)
+
+	# Qdrant API
+	qdrant_url: Optional[str] = Field(default=None)
+	qdrant_api_key: Optional[str] = Field(default=None)
 
 	# Prompt budgets
 	reply_tokens_max: int = Field(default=250)
-	recent_turns_max: int = Field(default=6)
 	summarize_every_n_turns: int = Field(default=10)
-
-	# Jina AI API
-	jina_api_key: Optional[str] = Field(default=None)
-	tidb_database_url: Optional[str] = Field(default=None)
-
 
 settings = Settings()

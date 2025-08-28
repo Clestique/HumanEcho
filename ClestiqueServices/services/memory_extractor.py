@@ -1,49 +1,92 @@
 from typing import List
 from .llm import LLMClient
+import json
 
 
-def extract_memories(llm: LLMClient, user_text: str, assistant_text: str) -> List[str]:
-    """
-    Extract meaningful memories from a conversation turn using LLM.
+def extract_memories(llm: LLMClient, user_text: str) -> List[str]:
+    prompt = f"""
+    You are a **memory-extraction** assistant for an AI companion that remembers everything about the user like a close human friend would.
 
-    Returns a list of concise, factual statements about the user's preferences,
-    background, goals, or important information that should be remembered.
-    """
+    **Input:** `{user_text}`
 
-    prompt = f"""You are a memory extraction system. Your job is to identify and extract meaningful, factual information about the user that should be remembered for future conversations.
+    **Task:** Extract **anything and everything** the user reveals about themselves that a close friend would remember. Think like a human friend who stores every detail about their friend's life, personality, and preferences.
 
-    Analyze this conversation turn and extract 1-3 concise, factual statements about the user. Focus on:
-    - Personal preferences (likes, dislikes, preferences)
-    - Background information (job, location, family, etc.)
-    - Goals or intentions
-    - Important facts or constraints
-    - Behavioral patterns or habits
+    **Extract these categories (like a human friend would remember):**
 
-    User: {user_text}
-    Assistant: {assistant_text}
+    **Personal Identity:**
+    - Name, age, location, job, education, family members
+    - Physical appearance, style preferences, how they present themselves
+    - Personality traits, communication style, sense of humor
+    - Cultural background, languages spoken, where they grew up
 
-    Extract only factual, verifiable information. Avoid opinions, temporary states, or vague statements.
-    Format each memory as a clear, concise sentence starting with "The user" or "User".
+    **Life Context:**
+    - Living situation (roommates, alone, with family)
+    - Daily routines, work schedule, commute details
+    - Financial situation, budget constraints, spending habits
+    - Life stage, relationship status, dating preferences
+    - Recent life changes, upcoming events, plans
 
-    Return a JSON array of strings, each containing one memory statement. If no meaningful memories are found, return an empty array [].
+    **Preferences & Tastes:**
+    - Food likes/dislikes, favorite restaurants, cooking habits
+    - Music, movies, books, entertainment preferences
+    - Hobbies, interests, activities they enjoy or want to try
+    - Style preferences (clothing, home decor, aesthetic)
+    - Communication preferences (text vs call, response timing)
 
-    Example output:
-    ["The user prefers vegetarian food", "The user works as a software engineer", "The user lives in Boston"]
+    **Goals & Aspirations:**
+    - Career goals, personal goals, bucket list items
+    - Health/fitness goals, learning objectives
+    - Travel plans, life milestones they're working toward
+    - Skills they want to develop, things they want to learn
 
-    Memories:"""
+    **Health & Wellness:**
+    - Medical conditions, medications, allergies
+    - Sleep patterns, stress triggers, energy levels
+    - Exercise habits, fitness level, physical limitations
+    - Mental health, mood patterns, coping mechanisms
+
+    **Relationships & Social:**
+    - How they like to be treated, pet peeves, boundaries
+    - Social preferences, introvert/extrovert tendencies
+    - Relationship dynamics they prefer, communication needs
+    - Past experiences that shaped them, trauma or positive memories
+
+    **Quirks & Unique Traits:**
+    - Habits, routines, superstitions, rituals
+    - Fears, anxieties, things that make them happy
+    - Unique skills, talents, or knowledge areas
+    - Funny stories, embarrassing moments, achievements
+
+    **Rules:**
+    1. **Output format:** Only a JSON array of strings. Example: `["Name: Sarah", "Lives alone in downtown apartment", "Prefers text over phone calls", "Loves spicy food but can't handle it", "Always wears black", "Training for first marathon", "Hates being interrupted when working"]`
+    2. **Be comprehensive:** Extract everything a friend would remember, not just health data
+    3. **Include context:** Capture preferences, opinions, and personality traits
+    4. **Normalize data:**
+       - Dates → ISO format when specific, keep vague phrases
+       - Numbers → Use digits: `2 kids`, `age 32`
+       - Names → Include when mentioned: `Name: John`, `Friend: Maria`
+    5. **Style:** Each item ≤ 80 characters, concise but descriptive
+    6. **Prioritize:** Order by what's most important for relationship building
+    7. **Limit:** Return up to 20 items, or `[]` if none found
+    8. **No extra text:** Output only the JSON array
+
+    **Examples of good extractions:**
+    - "I'm Sarah, I live alone and I'm training for my first marathon" → `["Name: Sarah", "Lives alone", "Training for first marathon"]`
+    - "I hate when people interrupt me while I'm working" → `["Hates being interrupted when working"]`
+    - "I'm a night owl and I love spicy food but my stomach can't handle it" → `["Night owl", "Loves spicy food but can't handle it"]`
+    - "I'm trying to learn Spanish and I want to visit Spain next year" → `["Learning Spanish", "Wants to visit Spain next year"]`
+    - "I'm pretty introverted and I prefer texting over phone calls" → `["Introverted", "Prefers text over phone calls"]`
+    - "I work as a graphic designer and I'm really into minimalist design" → `["Graphic designer", "Loves minimalist design"]`
+    - "I have anxiety about public speaking but I'm working on it" → `["Anxiety about public speaking", "Working on public speaking"]`
+"""
 
     try:
         response = llm.generate_json(prompt, max_output_tokens=200)
 
         # Handle the LLM response format
-        if isinstance(response, dict):
-            # Check if the response has the expected LLM format
-            if "text" in response:
-                # The LLM returned its standard format, try to parse the text as JSON
+        if isinstance(response, dict) and "text" in response:
                 text_content = response["text"]
-                try:
-                    import json
-                    # Try to find JSON array in the text
+            # Try to parse JSON array from the text
                     if "[" in text_content and "]" in text_content:
                         start = text_content.find("[")
                         end = text_content.rfind("]") + 1
@@ -51,105 +94,19 @@ def extract_memories(llm: LLMClient, user_text: str, assistant_text: str) -> Lis
                             json_str = text_content[start:end]
                             memories = json.loads(json_str)
                             if isinstance(memories, list):
-                                return _clean_memories(memories)
-                except Exception:
-                    pass
-                
-                # If JSON parsing fails, try to extract sentences from the text
-                sentences = text_content.split(".")
-                memories = []
-                for sentence in sentences:
-                    sentence = sentence.strip()
-                    if sentence and len(sentence) > 10 and len(sentence) < 200:
-                        # Check if it looks like a memory statement
-                        if any(keyword in sentence.lower() for keyword in ["user", "prefers", "likes", "works", "lives", "wants", "needs"]):
-                            memories.append(sentence)
-                return _clean_memories(memories[:3])
-            else:
-                # Try to parse as array directly
-                memories = response.get("result", [])
-                if isinstance(memories, list):
-                    return _clean_memories(memories)
-        elif isinstance(response, list):
-            return _clean_memories(response)
-        else:
-            # Fallback: try to extract from text response
-            text = str(response)
-            if "[" in text and "]" in text:
-                # Try to extract JSON array from text
-                start = text.find("[")
-                end = text.rfind("]") + 1
-                if start >= 0 and end > start:
-                    try:
-                        import json
-                        memories = json.loads(text[start:end])
-                        if isinstance(memories, list):
-                            return _clean_memories(memories)
-                    except Exception:
-                        pass
+                        return [
+                            mem
+                            for mem in memories
+                            if isinstance(mem, str) and mem.strip()
+                        ]
 
-        # If all else fails, use fallback extraction
-        return _fallback_extraction(user_text, assistant_text)
+        # If response is already a list
+        elif isinstance(response, list):
+            return [mem for mem in response if isinstance(mem, str) and mem.strip()]
+
+        print("Memory extraction failed: Unexpected response format")
+        return []
 
     except Exception as e:
-        # Fallback to basic heuristic if LLM fails
         print(f"Memory extraction failed: {e}")
-        return _fallback_extraction(user_text, assistant_text)
-
-
-def _clean_memories(memories: List[str]) -> List[str]:
-    """Clean and validate memory strings."""
-    cleaned_memories = []
-    for memory in memories:
-        if isinstance(memory, str) and memory.strip():
-            # Clean up the memory text
-            cleaned = memory.strip()
-            # Remove quotes if present
-            if cleaned.startswith('"') and cleaned.endswith('"'):
-                cleaned = cleaned[1:-1]
-            if len(cleaned) > 10 and len(cleaned) < 200:  # Reasonable length
-                cleaned_memories.append(cleaned)
-    
-    return cleaned_memories[:3]  # Limit to 3 memories
-
-
-def _fallback_extraction(user_text: str, assistant_text: str) -> List[str]:
-    """Fallback extraction using basic heuristics when LLM fails."""
-    candidates = []
-
-    # Look for common patterns that indicate personal information
-    text = (user_text + " " + assistant_text).lower()
-
-    patterns = [
-        "i like",
-        "i love",
-        "i prefer",
-        "i enjoy",
-        "i work",
-        "i am a",
-        "i'm a",
-        "my job",
-        "i live",
-        "i'm from",
-        "i am from",
-        "my goal",
-        "i want to",
-        "i need to",
-        "i usually",
-        "i always",
-        "i never",
-        "my name",
-        "i'm called",
-        "i am called",
-    ]
-
-    for pattern in patterns:
-        if pattern in text:
-            # Find the sentence containing this pattern
-            sentences = (user_text + " " + assistant_text).split(".")
-            for sent in sentences:
-                if pattern in sent.lower() and len(sent.strip()) > 10:
-                    candidates.append(sent.strip())
-                    break
-
-    return candidates[:2]  # Return at most 2 from fallback
+        return []
