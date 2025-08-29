@@ -80,12 +80,9 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 		max_input_tokens=input_budget,
 	)
 
-	# Generate (Google AI Studio via API key)
-	llm = LLMClient(api_key=settings.gemini_api_key, model_name=settings.gemini_model_name)
-	assistant_obj = llm.generate_json(prompt, max_output_tokens=settings.reply_tokens_max)
-
-	# Persist assistant turn and increment turn_count
-	assistant_text = assistant_obj.get("text") if isinstance(assistant_obj, dict) else str(assistant_obj)
+	# Generate (Grok 4 via X.AI API)
+	llm = LLMClient(api_key=settings.grok_api_key, model_name=settings.grok_model_name)
+	assistant_text = llm.generate_json(prompt, max_output_tokens=settings.reply_tokens_max)
 	with get_session() as db:
 		assistant_turn = Turn(session_id=session.id, role="assistant", content=assistant_text or "")
 		db.add(assistant_turn)
@@ -117,4 +114,4 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 		else:
 			updated = False
 
-	return ChatResponse(session_id=session.id, assistant_json=assistant_obj, summary_updated=bool(updated))
+	return ChatResponse(session_id=session.id, assistant_json={"text": assistant_text}, summary_updated=bool(updated))

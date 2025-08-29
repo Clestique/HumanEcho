@@ -85,15 +85,15 @@ def extract_memories(llm: LLMClient, user_text: str) -> List[str]:
 
         # Handle the LLM response format
         if isinstance(response, dict) and "text" in response:
-                text_content = response["text"]
+            text_content = response["text"]
             # Try to parse JSON array from the text
-                    if "[" in text_content and "]" in text_content:
-                        start = text_content.find("[")
-                        end = text_content.rfind("]") + 1
-                        if start >= 0 and end > start:
-                            json_str = text_content[start:end]
-                            memories = json.loads(json_str)
-                            if isinstance(memories, list):
+            if "[" in text_content and "]" in text_content:
+                start = text_content.find("[")
+                end = text_content.rfind("]") + 1
+                if start >= 0 and end > start:
+                    json_str = text_content[start:end]
+                    memories = json.loads(json_str)
+                    if isinstance(memories, list):
                         return [
                             mem
                             for mem in memories

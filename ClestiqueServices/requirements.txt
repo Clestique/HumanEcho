@@ -16,7 +16,7 @@ vertexai
 sentence-transformers
 scikit-learn
 qdrant-client
-google-generativeai
+requests
 
 requests
 openai

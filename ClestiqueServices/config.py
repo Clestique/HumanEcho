@@ -21,10 +21,9 @@ class Settings(BaseSettings):
 	min_similarity: float = Field(default=0.35)
 	top_p: float = Field(default=1.0)  # nucleus proportion of similarity mass (1.0 disables)
 
-	# Google AI Studio (Gemini) API
-	gemini_api_key: Optional[str] = Field(default=None)
-	gemini_model_name: str = Field(default="gemini-2.5-flash-lite")
-	gemini_embed_model: str = Field(default="text-embedding-004")
+	# Grok API (X.AI)
+	grok_api_key: Optional[str] = Field(default=None)
+	grok_model_name: str = Field(default="grok-4")
 
 	# OpenAI API (for text-embedding-3-large)
 	openai_api_key: Optional[str] = Field(default=None)

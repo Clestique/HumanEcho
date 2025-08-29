@@ -62,7 +62,7 @@ def maybe_summarize(
 				"YOUR UPDATED UNDERSTANDING:"
 			)
 			
-			llm = LLMClient(api_key=settings.gemini_api_key, model_name=settings.gemini_model_name)
+			llm = LLMClient(api_key=settings.grok_api_key, model_name=settings.grok_model_name)
 			response = llm.generate(prompt, max_output_tokens=200)
 
 			# Handle the response as a simple string
