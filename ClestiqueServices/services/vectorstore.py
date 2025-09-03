@@ -1,5 +1,5 @@
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, VectorParams, PointStruct
+from qdrant_client.models import Distance, VectorParams, PointStruct, PayloadSchemaType
 from typing import List, Tuple
 from config import settings
 import uuid
@@ -16,7 +16,7 @@ qdrant_client = QdrantClient(
 )
 
 # Collection name for memories
-MEMORY_COLLECTION = "memories"
+MEMORY_COLLECTION = "database"
 
 def initialize_collection():
     """Initialize the memories collection with HNSW index"""
@@ -39,9 +39,23 @@ def initialize_collection():
                 )
             )
             print(f"Created collection: {MEMORY_COLLECTION}")
-        else:
-            print(f"Collection {MEMORY_COLLECTION} already exists")
-            
+
+        
+        # Ensure payload index for user_id exists (required for filtering)
+        try:
+            qdrant_client.create_payload_index(
+                collection_name=MEMORY_COLLECTION,
+                field_name="user_id",
+                field_schema=PayloadSchemaType.KEYWORD,
+            )
+        except Exception as e:
+            # If index already exists or server returns a conflict, ignore
+            msg = str(e).lower()
+            if "already exists" in msg or "exists" in msg or "409" in msg:
+                pass
+            else:
+                raise
+
     except Exception as e:
         print(f"Error initializing collection: {e}")
         raise

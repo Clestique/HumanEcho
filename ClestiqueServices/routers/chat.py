@@ -5,7 +5,7 @@ from schemas import ChatRequest, ChatResponse
 from db import get_session
 from models import ChatSession, Turn
 from services.prompt_builder import build_prompt
-from services.llm import LLMClient
+from services.llm import generate
 from services.summarizer import maybe_summarize
 from services.memory_extractor import extract_memories
 from config import settings
@@ -44,9 +44,12 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 		db.add(session)
 		db.commit()
 		
-		# Get recent turns for context
+		# Get recent turns for context (bounded by settings)
 		turns: List[Turn] = db.exec(
-			select(Turn).where(Turn.session_id == session.id).order_by(Turn.created_at.desc()).limit((session.turn_count-session.summary_count)/2)
+			select(Turn)
+				.where(Turn.session_id == session.id)
+				.order_by(Turn.created_at.desc())
+				.limit(int(settings.recent_turns_max * 2))
 		).all()
 		turns = list(reversed(turns))
 		recent_pairs = [(t.role, t.content) for t in turns]		
@@ -80,9 +83,8 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 		max_input_tokens=input_budget,
 	)
 
-	# Generate (Grok 4 via X.AI API)
-	llm = LLMClient(api_key=settings.grok_api_key, model_name=settings.grok_model_name)
-	assistant_text = llm.generate_json(prompt, max_output_tokens=settings.reply_tokens_max)
+	# Generate (GPT-3.5-turbo via OpenAI API)
+	assistant_text = generate(prompt, max_output_tokens=settings.reply_tokens_max)
 	with get_session() as db:
 		assistant_turn = Turn(session_id=session.id, role="assistant", content=assistant_text or "")
 		db.add(assistant_turn)
@@ -93,9 +95,9 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 
 
 	# Extract and persist new memories (compute embeddings at write time)
-	facts = extract_memories(llm, payload.message)
-	print('- Storing new memories in Qdrant...')
+	facts = extract_memories(payload.message)
 	for text in facts:
+		print('- Storing new memories in Qdrant...')
 		# Generate the embedding for the text using text-embedding-3-large
 		embedding = generate_embeddings(text)
 		# Store in Qdrant

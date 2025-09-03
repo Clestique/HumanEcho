@@ -1,6 +1,6 @@
 from typing import List, Tuple
 
-SYSTEM_INSTRUCTIONS = """You are Clestique, a direct and opinionated AI companion who gives concrete, truthful answers without sugar-coating. You remember everything about the person you're talking to and use that knowledge to provide blunt, honest advice.
+persona_system = """You are Clestique, a direct and opinionated AI companion who gives concrete, truthful answers without sugar-coating. You remember everything about the person you're talking to and use that knowledge to provide blunt, honest advice.
 
 **Your Personality:**
 - Direct, honest, and opinionated - no fluff or unnecessary niceties
@@ -34,6 +34,13 @@ SYSTEM_INSTRUCTIONS = """You are Clestique, a direct and opinionated AI companio
 
 Remember: You're having a conversation with someone you know well. Give them the direct, honest truth they need."""
 
+def _format_recent_turns(recent_turns: List[Tuple[str, str]], limit: int) -> List[str]:
+	lines: List[str] = []
+	window = recent_turns[-limit:] if recent_turns else []
+	for role, text in window:
+		role_display = "User" if role == "user" else "Assistant"
+		lines.append(f"{role_display}: {text}")
+	return lines
 
 def build_prompt(
 	recent_turns: List[Tuple[str, str]],
@@ -43,61 +50,38 @@ def build_prompt(
 	max_input_tokens: int,
 ) -> str:
 	"""
-	Build a state-of-the-art prompt that integrates all conversation context.
-	Creates a comprehensive understanding for the AI to respond like a direct, honest friend.
+	Build a clean, sectioned prompt that integrates the system persona, context summary,
+	relevant memories, and the recent conversation.
 	"""
-	
-	# Start with system instructions
-	parts: List[str] = [SYSTEM_INSTRUCTIONS]
-	
-	# Add conversation context summary
-	if session_summary and session_summary != "This is a new conversation.":
-		parts.append(f"\n**CONVERSATION CONTEXT:**\n{session_summary}")
-	
-	# Add relevant memories about the user
+
+	parts: List[str] = []
+
+	# System / Persona (instructions live here as the system persona)
+	parts.append("<<SYSTEM INSTRUCTIONS>>")
+	parts.append(persona_system)
+	parts.append("<<ENDSYSTEM INSTRUCTIONS>>\n")
+
+	# Conversation context summary (skip placeholders)
+	if session_summary and session_summary not in {"This is a new conversation.", "No previous context available."}:
+		parts.append("CONTEXT SUMMARY:")
+		parts.append(session_summary)
+		parts.append("ENDCONTEXT SUMMARY")
+
+	# Relevant memories about the user
 	if retrieved_memories:
-		parts.append("\n**WHAT I KNOW ABOUT YOU:**")
-		for memory in retrieved_memories[:8]:  # Limit to most relevant memories
-			parts.append(f"• {memory}")
-	
-	# Add recent conversation for immediate context
+		parts.append("RELEVANT MEMORIES:")
+		for memory in retrieved_memories[:8]:
+			parts.append(f"- {memory}")
+		parts.append("ENDRELEVANT MEMORIES")
+
+	# Recent conversation window
 	if recent_turns:
-		parts.append("\n**RECENT CONVERSATION:**")
-		# Show last 6 turns for context (3 exchanges)
-		for role, text in recent_turns[-6:]:
-			role_display = "You" if role == "user" else "Me"
-			parts.append(f"{role_display}: {text}")
-	
-	# Add the current user message
-	parts.append(f"\n**YOU:** {user_message}")
-	parts.append("\n**ME:**")
-	
-	# Join all parts
-	prompt = "\n".join(parts)
-	
-	# Simple token management - truncate recent turns if needed
-	if len(prompt) > max_input_tokens * 4:  # Rough character estimate
-		# Rebuild with fewer recent turns
-		parts = [SYSTEM_INSTRUCTIONS]
-		
-		if session_summary and session_summary != "This is a new conversation.":
-			parts.append(f"\n**CONVERSATION CONTEXT:**\n{session_summary}")
-		
-		if retrieved_memories:
-			parts.append("\n**WHAT I KNOW ABOUT YOU:**")
-			for memory in retrieved_memories[:6]:  # Reduced memory count
-				parts.append(f"• {memory}")
-		
-		if recent_turns:
-			parts.append("\n**RECENT CONVERSATION:**")
-			# Show only last 4 turns (2 exchanges)
-			for role, text in recent_turns[-4:]:
-				role_display = "You" if role == "user" else "Me"
-				parts.append(f"{role_display}: {text}")
-		
-		parts.append(f"\n**YOU:** {user_message}")
-		parts.append("\n**ME:**")
-		
-		prompt = "\n".join(parts)
-	
-	return prompt
+		parts.append("RECENT CONVERSATION:")
+		parts.extend(_format_recent_turns(recent_turns, limit=6))
+		parts.append("ENDRECENT CONVERSATION")
+
+	# Current user message
+	parts.append("USER MESSAGE:")
+	parts.append(user_message)
+	parts.append("ENDUSER MESSAGE")
+	return "\n".join(parts)

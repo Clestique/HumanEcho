@@ -2,7 +2,7 @@ from typing import List
 from sqlmodel import select
 from db import get_session
 from models import ChatSession, Turn
-from services.llm import LLMClient
+from services.llm import generate
 from config import settings
 
 def maybe_summarize(
@@ -62,20 +62,23 @@ def maybe_summarize(
 				"YOUR UPDATED UNDERSTANDING:"
 			)
 			
-			llm = LLMClient(api_key=settings.grok_api_key, model_name=settings.grok_model_name)
-			response = llm.generate(prompt, max_output_tokens=200)
+			response = generate(prompt, max_output_tokens=200)
 
 			# Handle the response as a simple string
 			if response and isinstance(response, str):
 				new_summary = response.strip()
-				if new_summary:
-					# Update the session with the new summary and summary_count
-					session.summary = new_summary
-					session.summary_count = session.turn_count
-					db.add(session)
-					db.commit()
-					print(f"Context updated: {new_summary}")
-					return True
+				# Skip if no meaningful change or if not enough new turns
+				if not new_summary or new_summary == session.summary:
+					return False
+				if (session.turn_count - (session.summary_count or 0)) < settings.summarize_every_n_turns:
+					return False
+				# Update the session with the new summary and summary_count
+				session.summary = new_summary
+				session.summary_count = session.turn_count
+				db.add(session)
+				db.commit()
+				print(f"Context updated: {new_summary}")
+				return True
 				
 		except Exception as e:
 			print(f"Context update failed: {e}")

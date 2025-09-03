@@ -5,7 +5,7 @@ A sophisticated FastAPI-based backend service for Clestique, an AI-powered healt
 ## 🚀 Features
 
 ### Core Functionality
-- **Intelligent Chat Interface**: Powered by Grok 4 AI with structured JSON responses
+- **Intelligent Chat Interface**: Powered by Google Gemini AI with structured responses
 - **Memory System**: Automatic extraction and storage of user preferences and important information
 - **Vector Search**: Semantic memory retrieval using OpenAI's text-embedding-3-large and Qdrant HNSW index
 - **Session Management**: Persistent chat sessions with automatic summarization
@@ -24,7 +24,7 @@ A sophisticated FastAPI-based backend service for Clestique, an AI-powered healt
 - **Framework**: FastAPI with async support
 - **Database**: SQLModel (SQLAlchemy) with PostgreSQL/MySQL support
 - **Vector Database**: Qdrant with HNSW index for high-performance semantic search
-- **AI/ML**: Grok 4 AI for chat and memory extraction
+- **AI/ML**: Google Gemini AI for chat and memory extraction
 - **Embeddings**: OpenAI text-embedding-3-large (3072 dimensions) for vector representations
 - **Authentication**: User-based session isolation
 
@@ -41,7 +41,7 @@ app/
 │   ├── sessions.py     # Session management
 │   └── memories.py     # Memory CRUD operations
 └── services/           # Business logic services
-    ├── llm.py          # Grok 4 AI client
+    ├── llm.py          # Google Gemini AI client
     ├── embeddings.py   # OpenAI embedding generation
     ├── vectorstore.py  # Qdrant vector database operations
     ├── memory_extractor.py  # Memory extraction logic
@@ -53,7 +53,7 @@ app/
 
 - Python 3.8+
 - PostgreSQL or MySQL database
-- X.AI API key (for Grok 4)
+- Google API key (for Gemini)
 - OpenAI API key (for text-embedding-3-large)
 - Qdrant Cloud instance (for vector storage)
 
@@ -88,9 +88,9 @@ app/
    # Database
    DATABASE_URL=postgresql://user:password@localhost:5432/clestique
 
-   # Grok API (X.AI)
-   GROK_API_KEY=your_grok_api_key_here
-   GROK_MODEL_NAME=grok-4
+   # Google Gemini API
+   GOOGLE_API_KEY=your_google_api_key_here
+   GEMINI_MODEL_NAME=gemini-1.5-flash
 
    # OpenAI API (for text-embedding-3-large)
    OPENAI_API_KEY=your_openai_api_key_here
@@ -162,8 +162,8 @@ Once the server is running, visit:
 - `DATABASE_URL`: Primary database connection string
 
 ### AI Model Settings
-- `GROK_API_KEY`: X.AI API key for Grok 4
-- `GROK_MODEL_NAME`: Grok model to use
+- `GOOGLE_API_KEY`: Google API key for Gemini
+- `GEMINI_MODEL_NAME`: Gemini model to use (default: gemini-1.5-flash)
 - `OPENAI_API_KEY`: OpenAI API key for embeddings
 
 ### Vector Search Parameters
@@ -205,7 +205,7 @@ The system automatically extracts meaningful information from conversations:
 2. **Memory retrieval** → Vector search finds relevant memories using Qdrant HNSW
 3. **Context building** → Recent turns + memories + session summary
 4. **Prompt construction** → Dynamic prompt within token budget
-5. **AI generation** → Grok 4 generates structured response
+5. **AI generation** → Gemini generates structured response
 6. **Memory extraction** → New memories extracted from conversation
 7. **Storage** → Memories stored with text-embedding-3-large embeddings in Qdrant
 8. **Summarization** → Periodic conversation summarization

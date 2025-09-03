@@ -1,4 +1,4 @@
-import openai
+from openai import OpenAI
 from config import settings
 
 # OpenAI API configuration for text-embedding-3-large
@@ -6,7 +6,7 @@ OPENAI_API_KEY = settings.openai_api_key
 assert OPENAI_API_KEY is not None
 
 # Initialize OpenAI client
-openai.api_key = OPENAI_API_KEY
+client = OpenAI(api_key=OPENAI_API_KEY)
 
 def generate_embeddings(text: str):
     """
@@ -14,10 +14,10 @@ def generate_embeddings(text: str):
     Returns a 3072-dimensional vector.
     """
     try:
-        response = openai.Embedding.create(
+        response = client.embeddings.create(
             model="text-embedding-3-large",
             input=text,
-            encoding_format="float"
+            encoding_format="float",
         )
         return response.data[0].embedding
     except Exception as e:

@@ -17,11 +17,11 @@ sentence-transformers
 scikit-learn
 qdrant-client
 requests
-
-requests
+# xai-sdk  # Removed - no longer using X.AI
 openai
 google-genai>=1.0.0
 opencv-python
 pyaudio
 Pillow
 mss
+google

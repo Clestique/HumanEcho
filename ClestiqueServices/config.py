@@ -18,12 +18,17 @@ class Settings(BaseSettings):
 	# Vector store
 	dim: int = Field(default=3072)  # text-embedding-3-large dimensions
 	top_k: int = Field(default=5)
+	temperature: float = Field(default=0.1)
 	min_similarity: float = Field(default=0.35)
-	top_p: float = Field(default=1.0)  # nucleus proportion of similarity mass (1.0 disables)
+	top_p: float = Field(default=0.9)  # nucleus proportion of similarity mass (1.0 disables)
 
-	# Grok API (X.AI)
-	grok_api_key: Optional[str] = Field(default=None)
-	grok_model_name: str = Field(default="grok-4")
+	# Google Gemini API
+	google_api_key: Optional[str] = Field(default="AIzaSyDpaB2gm-SxYRCCe9Z-6yx5VYUgMj2Kgfo")
+	gemini_model_name: str = Field(default="gemini-2.5-pro")
+
+	# XAI API
+	xai_api_key: Optional[str] = Field(default=None)
+	xai_model_name: str = Field(default="grok-3-mini")
 
 	# OpenAI API (for text-embedding-3-large)
 	openai_api_key: Optional[str] = Field(default=None)
@@ -33,7 +38,8 @@ class Settings(BaseSettings):
 	qdrant_api_key: Optional[str] = Field(default=None)
 
 	# Prompt budgets
-	reply_tokens_max: int = Field(default=250)
+	reply_tokens_max: int = Field(default=450)
 	summarize_every_n_turns: int = Field(default=10)
+	recent_turns_max: int = Field(default=10)
 
 settings = Settings()

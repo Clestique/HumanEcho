@@ -1,9 +1,8 @@
-from typing import List
-from .llm import LLMClient
-import json
+from typing import List 
+from services.llm import generate       
 
 
-def extract_memories(llm: LLMClient, user_text: str) -> List[str]:
+def extract_memories(user_text: str) -> List[str]:
     prompt = f"""
     You are a **memory-extraction** assistant for an AI companion that remembers everything about the user like a close human friend would.
 
@@ -79,33 +78,11 @@ def extract_memories(llm: LLMClient, user_text: str) -> List[str]:
     - "I work as a graphic designer and I'm really into minimalist design" → `["Graphic designer", "Loves minimalist design"]`
     - "I have anxiety about public speaking but I'm working on it" → `["Anxiety about public speaking", "Working on public speaking"]`
 """
-
     try:
-        response = llm.generate_json(prompt, max_output_tokens=200)
-
-        # Handle the LLM response format
-        if isinstance(response, dict) and "text" in response:
-            text_content = response["text"]
-            # Try to parse JSON array from the text
-            if "[" in text_content and "]" in text_content:
-                start = text_content.find("[")
-                end = text_content.rfind("]") + 1
-                if start >= 0 and end > start:
-                    json_str = text_content[start:end]
-                    memories = json.loads(json_str)
-                    if isinstance(memories, list):
-                        return [
-                            mem
-                            for mem in memories
-                            if isinstance(mem, str) and mem.strip()
-                        ]
-
-        # If response is already a list
-        elif isinstance(response, list):
-            return [mem for mem in response if isinstance(mem, str) and mem.strip()]
-
-        print("Memory extraction failed: Unexpected response format")
-        return []
+        response = generate(prompt, max_output_tokens=200)
+        print(response)
+        if isinstance(response, str):
+            return response
 
     except Exception as e:
         print(f"Memory extraction failed: {e}")
