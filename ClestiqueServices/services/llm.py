@@ -1,126 +1,60 @@
-import logging
-import time
-from typing import Any, Dict
-import google.generativeai as genai
+from config import settings
+from typing import Optional
 
 
-class LLMClient:
-	def __init__(self, api_key: str | None, model_name: str) -> None:
-		self.model_name = model_name
-		self.api_key = api_key
-		self._model = None
-		if api_key:
-			try:
-				genai.configure(api_key=api_key)
-				# Encourage strict JSON output with expected schema
-				system_instruction = (
-					"You are a kind, concise health assistant friend. Keep replies short (<= 180 words). "
-					"Offer empathy, actionable suggestions, and ask one clarifying question when helpful. "
-					"Always respond in compact JSON with keys: type, text, actions (array). No extra prose."
-				)
-				self._model = genai.GenerativeModel(model_name, system_instruction=system_instruction)
-			except Exception:
-				self._model = None
+def _generate_with_openai(prompt: str, max_output_tokens: int) -> Optional[str]:
+    try:
+        from openai import OpenAI
+        if not settings.openai_api_key:
+            return None
+        client = OpenAI(api_key=settings.openai_api_key)
+        chat = client.chat.completions.create(
+            model=settings.openai_model_name,
+            messages=[{"role": "assistant", "content": prompt}],
+            max_completion_tokens=max_output_tokens,
+        )
+        return chat.choices[0].message.content
+    except Exception as e:
+        print(f"OpenAI chat generation failed: {e}")
+        return None
 
-	def generate_json(self, prompt: str, max_output_tokens: int = 256) -> Dict[str, Any]:
-		logger = logging.getLogger("uvicorn.error")
-		if self._model is not None:
-			try:
-				# Start timing LLM generation
-				start_time = time.time()
-				
-				# First attempt: request JSON explicitly
-				resp = self._model.generate_content(
-					prompt,
-					generation_config={
-						"max_output_tokens": max_output_tokens,
-						"temperature": 0.3,
-						"response_mime_type": "application/json",
-					},
-				)
-				# Extract text robustly
-				txt = ""
-				try:
-					txt = (resp.text or "").strip()
-				except Exception:
-					pass
-				if not txt:
-					try:
-						for cand in getattr(resp, "candidates", []) or []:
-							content = getattr(cand, "content", None)
-							parts = getattr(content, "parts", []) if content else []
-							for p in parts or []:
-								# Prefer text; otherwise stringify the part
-								t = getattr(p, "text", None)
-								if t:
-									txt = str(t).strip()
-									break
-								try:
-									from google.protobuf.json_format import MessageToDict  # type: ignore
-									txt = str(MessageToDict(p))
-								except Exception:
-									txt = str(p)
-								break
-							if txt:
-								break
-					except Exception:
-						pass
-				if txt:
-					try:
-						import json
-						result = json.loads(txt)
-						# Log LLM generation time
-						llm_time = time.time() - start_time
-						print(f"🤖 LLM Generation: {llm_time:.4f}s | Model: {self.model_name}")
-						return result
-					except Exception:
-						result = {"type": "assistant_reply", "text": txt, "actions": []}
-						# Log LLM generation time
-						llm_time = time.time() - start_time
-						print(f"🤖 LLM Generation: {llm_time:.4f}s | Model: {self.model_name}")
-						return result
-				# Second attempt: do not force JSON, allow plain text
-				resp2 = self._model.generate_content(
-					prompt,
-					generation_config={
-						"max_output_tokens": max_output_tokens,
-						"temperature": 0.5,
-					},
-				)
-				txt2 = ""
-				try:
-					txt2 = (resp2.text or "").strip()
-				except Exception:
-					pass
-				if not txt2:
-					try:
-						for cand in getattr(resp2, "candidates", []) or []:
-							content = getattr(cand, "content", None)
-							parts = getattr(content, "parts", []) if content else []
-							for p in parts or []:
-								t = getattr(p, "text", None)
-								if t:
-									txt2 = str(t).strip()
-									break
-							if txt2:
-								break
-					except Exception:
-						pass
-				if txt2:
-					result = {"type": "assistant_reply", "text": txt2, "actions": []}
-					# Log LLM generation time
-					llm_time = time.time() - start_time
-					print(f"🤖 LLM Generation: {llm_time:.4f}s | Model: {self.model_name}")
-					return result
-				raise ValueError("Empty response text from Gemini API (after fallback)")
-			except Exception as e:
-				logger.error("Gemini generation failed: %s", e)
-				# Log LLM generation time even on error
-				if 'start_time' in locals():
-					llm_time = time.time() - start_time
-					print(f"🤖 LLM Generation: {llm_time:.4f}s | Model: {self.model_name} | ERROR")
-		return {
-			"type": "assistant_reply",
-			"text": "I'm sorry, I couldn't generate a response right now.",
-			"actions": [],
-		}
+
+def _generate_with_gemini(prompt: str, max_output_tokens: int) -> Optional[str]:
+    try:
+        from google import genai
+        from google.genai import types
+        client = genai.Client(api_key=settings.google_api_key)
+        response = client.models.generate_content(
+            model=settings.gemini_model_name or "gemini-2.5-flash-lite",
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                safetySettings=[
+                    types.SafetySetting(category="HARM_CATEGORY_HARASSMENT", threshold="BLOCK_NONE"),
+                    types.SafetySetting(category="HARM_CATEGORY_DANGEROUS_CONTENT", threshold="BLOCK_NONE"),
+                    types.SafetySetting(category="HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold="BLOCK_NONE"),
+                    types.SafetySetting(category="HARM_CATEGORY_HATE_SPEECH", threshold="BLOCK_NONE"),
+                    types.SafetySetting(category="HARM_CATEGORY_CIVIC_INTEGRITY", threshold="BLOCK_NONE"),
+                ],
+                temperature=settings.temperature,
+                topP=settings.top_p,
+                maxOutputTokens=max_output_tokens,
+            ),
+        )
+        return response.text
+    except Exception as e:
+        print(f"Gemini generation failed: {e}")
+        return None
+
+
+def generate(prompt: str, max_output_tokens: int) -> str:
+    # Prefer OpenAI GPT-5.1-mini if available
+    text = _generate_with_openai(prompt, max_output_tokens)
+    # if isinstance(text, str) and text:
+    return text
+
+    # # Fallback to Gemini
+    # text = _generate_with_gemini(prompt, max_output_tokens)
+    # if isinstance(text, str) and text:
+    #     return text
+
+    return ""  # Ensure callers receive a string

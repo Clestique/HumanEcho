@@ -1,22 +1,25 @@
-import requests
+from openai import OpenAI
 from config import settings
 
-# Step 1. Define a helper function to generate embeddings using Jina AI's API.
-JINAAI_API_KEY = settings.jina_api_key
-assert JINAAI_API_KEY is not None
+# OpenAI API configuration for text-embedding-3-large
+OPENAI_API_KEY = settings.openai_api_key
+assert OPENAI_API_KEY is not None
 
+# Initialize OpenAI client
+client = OpenAI(api_key=OPENAI_API_KEY)
 
 def generate_embeddings(text: str):
-    JINAAI_API_URL = "https://api.jina.ai/v1/embeddings"
-    JINAAI_HEADERS = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {JINAAI_API_KEY}",
-    }
-    JINAAI_REQUEST_DATA = {
-        "input": [text],
-        "model": "jina-embeddings-v2-base-en",  # with dimisions 768.
-    }
-    response = requests.post(
-        JINAAI_API_URL, headers=JINAAI_HEADERS, json=JINAAI_REQUEST_DATA
-    )
-    return response.json()["data"][0]["embedding"]
+    """
+    Generate embeddings using OpenAI's text-embedding-3-large model.
+    Returns a 3072-dimensional vector.
+    """
+    try:
+        response = client.embeddings.create(
+            model="text-embedding-3-large",
+            input=text,
+            encoding_format="float",
+        )
+        return response.data[0].embedding
+    except Exception as e:
+        print(f"Error generating embeddings: {e}")
+        raise

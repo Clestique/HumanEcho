@@ -16,12 +16,12 @@ vertexai
 sentence-transformers
 scikit-learn
 qdrant-client
-google-generativeai
-
 requests
-tidb-vector>=0.0.9
+# xai-sdk  # Removed - no longer using X.AI
+openai
 google-genai>=1.0.0
 opencv-python
 pyaudio
 Pillow
 mss
+google
