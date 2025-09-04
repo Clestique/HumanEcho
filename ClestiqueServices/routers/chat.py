@@ -96,6 +96,7 @@ def send_chat(payload: ChatRequest) -> ChatResponse:
 
 	# Extract and persist new memories (compute embeddings at write time)
 	facts = extract_memories(payload.message)
+	print(facts)
 	for text in facts:
 		print('- Storing new memories in Qdrant...')
 		# Generate the embedding for the text using text-embedding-3-large

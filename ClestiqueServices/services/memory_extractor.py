@@ -1,5 +1,6 @@
 from typing import List 
 from services.llm import generate       
+import json
 
 
 def extract_memories(user_text: str) -> List[str]:
@@ -80,10 +81,16 @@ def extract_memories(user_text: str) -> List[str]:
 """
     try:
         response = generate(prompt, max_output_tokens=200)
-        print(response)
-        if isinstance(response, str):
-            return response
-
+        if not isinstance(response, str):
+            return []
+        try:
+            parsed = json.loads(response)
+            if isinstance(parsed, list):
+                return [str(item) for item in parsed]
+        except Exception:
+            pass
+        lines = [ln.strip(" -\t\n\r") for ln in response.splitlines() if ln.strip()]
+        return lines
     except Exception as e:
         print(f"Memory extraction failed: {e}")
         return []

@@ -1,5 +1,14 @@
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, VectorParams, PointStruct, PayloadSchemaType
+from qdrant_client.models import (
+    Distance,
+    VectorParams,
+    PointStruct,
+    PayloadSchemaType,
+    Filter,
+    FieldCondition,
+    MatchValue,
+    PointIdsList,
+)
 from typing import List, Tuple
 from config import settings
 import uuid
@@ -88,13 +97,24 @@ def search_memories(query_embedding: List[float], user_id: str, top_k: int = 5, 
     Returns list of (content, similarity_score) tuples
     """
     try:
-        search_result = qdrant_client.search(
-            collection_name=MEMORY_COLLECTION,
-            query_vector=query_embedding,
-            query_filter={"must": [{"key": "user_id", "match": {"value": user_id}}]},
-            limit=top_k,
-            score_threshold=similarity_threshold
-        )
+        user_filter = Filter(must=[FieldCondition(key="user_id", match=MatchValue(value=user_id))])
+        try:
+            search_result = qdrant_client.search(
+                collection_name=MEMORY_COLLECTION,
+                query_vector=query_embedding,
+                query_filter=user_filter,
+                limit=top_k,
+                score_threshold=similarity_threshold,
+            )
+        except Exception as e:
+            # Fallback: search without server-side filter, then filter client-side
+            print(f"Server-side filter failed for search, falling back. Reason: {e}")
+            search_result = qdrant_client.search(
+                collection_name=MEMORY_COLLECTION,
+                query_vector=query_embedding,
+                limit=max(top_k * 5, 10),
+                score_threshold=similarity_threshold,
+            )
         
         memories = []
         for result in search_result:
@@ -111,14 +131,25 @@ def search_memories(query_embedding: List[float], user_id: str, top_k: int = 5, 
 def list_all_memories(user_id: str) -> List[Tuple[str, float]]:
     """List all memories for a user with their importance scores"""
     try:
-        scroll_result = qdrant_client.scroll(
-            collection_name=MEMORY_COLLECTION,
-            query_filter={"must": [{"key": "user_id", "match": {"value": user_id}}]},
-            limit=1000  # Adjust as needed
-        )
+        user_filter = Filter(must=[FieldCondition(key="user_id", match=MatchValue(value=user_id))])
+        try:
+            scroll_result = qdrant_client.scroll(
+                collection_name=MEMORY_COLLECTION,
+                scroll_filter=user_filter,
+                limit=1000,  # Adjust as needed
+            )
+            points = scroll_result[0]
+        except Exception as e:
+            # Fallback: scroll without server-side filter, then filter client-side
+            print(f"Server-side filter failed for scroll, falling back. Reason: {e}")
+            scroll_result = qdrant_client.scroll(
+                collection_name=MEMORY_COLLECTION,
+                limit=1000,
+            )
+            points = [p for p in scroll_result[0] if p.payload.get("user_id") == user_id]
         
         memories = []
-        for point in scroll_result[0]:
+        for point in points:
             content = point.payload.get("content", "")
             memories.append((content))
             
@@ -127,6 +158,53 @@ def list_all_memories(user_id: str) -> List[Tuple[str, float]]:
     except Exception as e:
         print(f"Error listing memories: {e}")
         return []
+
+
+def delete_all_memories_for_user(user_id: str) -> int:
+    """Delete all memories for a given user. Returns number of deleted points (best-effort)."""
+    try:
+        # Collect point IDs for the user via server-side filter when possible
+        user_filter = Filter(must=[FieldCondition(key="user_id", match=MatchValue(value=user_id))])
+        try:
+            scroll_result = qdrant_client.scroll(
+                collection_name=MEMORY_COLLECTION,
+                scroll_filter=user_filter,
+                limit=1000,
+            )
+            points = scroll_result[0]
+        except Exception as e:
+            print(f"Server-side filter failed for collecting IDs, falling back. Reason: {e}")
+            scroll_result = qdrant_client.scroll(
+                collection_name=MEMORY_COLLECTION,
+                limit=1000,
+            )
+            points = [p for p in scroll_result[0] if p.payload.get("user_id") == user_id]
+
+        point_ids = [p.id for p in points]
+        if not point_ids:
+            return 0
+
+        # Attempt typed deletion first
+        try:
+            qdrant_client.delete(
+                collection_name=MEMORY_COLLECTION,
+                points_selector=PointIdsList(points=point_ids),
+            )
+        except Exception as e1:
+            # Fallback to dict-shaped selector for broader compatibility
+            try:
+                qdrant_client.delete(
+                    collection_name=MEMORY_COLLECTION,
+                    points_selector={"points": point_ids},
+                )
+            except Exception as e2:
+                print(f"Error deleting memories (typed): {e1}; (fallback): {e2}")
+                raise
+
+        return len(point_ids)
+    except Exception as e:
+        print(f"Error deleting all memories for user {user_id}: {e}")
+        raise
 
 # Initialize collection on module import
 initialize_collection()

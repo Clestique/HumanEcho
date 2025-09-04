@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException
 from typing import List
-from services.vectorstore import list_all_memories, search_memories as qdrant_search_memories, add_memory
+from services.vectorstore import list_all_memories, search_memories as qdrant_search_memories, add_memory, delete_all_memories_for_user
 from services.embeddings import generate_embeddings
 import uuid
 
@@ -63,11 +63,40 @@ def delete_memory(memory_id: str, user_id: str) -> dict:
     user_id is required to ensure the user can only delete their own memories.
     """
     try:
-        # For now, we'll return a message indicating deletion is not fully implemented
-        # In a production system, you'd need to store memory IDs separately or use a different approach
+        # Support special-case: delete all via /{memory_id}?user_id=... when memory_id == "all"
+        if memory_id == "all":
+            deleted_count = delete_all_memories_for_user(user_id)
+            return {"message": "Deleted all memories for user", "user_id": user_id, "deleted": deleted_count}
+
+        # For individual deletions, IDs are not tracked 1:1 with Qdrant UUIDs.
+        # Keeping existing behavior until a mapping is implemented.
         return {"message": f"Memory deletion is not fully implemented for Qdrant. Memory {memory_id} would be deleted."}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to delete memory: {str(e)}")
+
+# Working
+@router.delete("/all/{user_id}")
+def delete_all_memories(user_id: str) -> dict:
+    """
+    Delete all memories for a specific user from Qdrant.
+    """
+    try:
+        deleted_count = delete_all_memories_for_user(user_id)
+        return {"message": "Deleted all memories for user", "user_id": user_id, "deleted": deleted_count}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to delete all memories: {str(e)}")
+
+
+@router.delete("/all")
+def delete_all_memories_qp(user_id: str) -> dict:
+    """
+    Delete all memories for a specific user using query param: /v1/memories/all?user_id=...
+    """
+    try:
+        deleted_count = delete_all_memories_for_user(user_id)
+        return {"message": "Deleted all memories for user", "user_id": user_id, "deleted": deleted_count}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to delete all memories: {str(e)}")
 
 
 @router.post("/")

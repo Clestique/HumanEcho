@@ -32,6 +32,7 @@ class Settings(BaseSettings):
 
 	# OpenAI API (for text-embedding-3-large)
 	openai_api_key: Optional[str] = Field(default=None)
+	openai_model_name: str = Field(default="gpt-5-mini")
 
 	# Qdrant API
 	qdrant_url: Optional[str] = Field(default=None)
