@@ -19,6 +19,42 @@ def _generate_with_openai(prompt: str, max_output_tokens: int) -> Optional[str]:
         return None
 
 
+def _stream_with_openai(prompt: str, max_output_tokens: int):
+    try:
+        from openai import OpenAI
+        if not settings.openai_api_key:
+            return
+        client = OpenAI(api_key=settings.openai_api_key)
+        stream = client.chat.completions.create(
+            model=settings.openai_model_name,
+            messages=[{"role": "assistant", "content": prompt}],
+            max_completion_tokens=max_output_tokens,
+            stream=True,
+        )
+        for chunk in stream:
+            try:
+                # OpenAI chat streaming typically places deltas here
+                content = None
+                choice = chunk.choices[0] if getattr(chunk, "choices", None) else None
+                if choice is not None:
+                    delta = getattr(choice, "delta", None)
+                    if delta is not None:
+                        content = getattr(delta, "content", None)
+                    # Some SDK variants may expose token directly on message
+                    if content is None:
+                        message = getattr(choice, "message", None)
+                        if message is not None:
+                            content = getattr(message, "content", None)
+                if content:
+                    yield content
+            except Exception:
+                # Ignore malformed chunks and continue streaming
+                continue
+    except Exception as e:
+        print(f"OpenAI chat streaming failed: {e}")
+        return
+
+
 def _generate_with_gemini(prompt: str, max_output_tokens: int) -> Optional[str]:
     try:
         from google import genai
@@ -58,3 +94,12 @@ def generate(prompt: str, max_output_tokens: int) -> str:
     #     return text
 
     return ""  # Ensure callers receive a string
+
+
+def stream_generate(prompt: str, max_output_tokens: int):
+    """Yield model tokens as they are generated.
+
+    Currently streams via OpenAI if configured.
+    """
+    # Prefer OpenAI stream when possible
+    yield from _stream_with_openai(prompt, max_output_tokens) or []
