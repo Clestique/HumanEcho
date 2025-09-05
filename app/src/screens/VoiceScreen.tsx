@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, Platform, PermissionsAndroid, Linking, Animated, Easing } from 'react-native';
+import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, Platform, PermissionsAndroid, Linking, Animated, Easing, NativeModules } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Header from '../components/Header';
 import { VoiceScreenProps } from '../types';
@@ -43,6 +43,15 @@ const VoiceScreen: React.FC<VoiceScreenProps> = () => {
 
   const throttleMs = 200;
 
+  const ensureVoiceLinked = useCallback(() => {
+    const nativeVoice = (NativeModules as any)?.Voice;
+    if (!nativeVoice) {
+      setErrorMsg('Speech module not available. Use a Dev Build (expo run:android) instead of Expo Go, then reinstall.');
+      return false;
+    }
+    return true;
+  }, []);
+
   const sendPartialThrottled = useCallback((text: string) => {
     const now = Date.now();
     if (now - lastSentRef.current < throttleMs) return;
@@ -51,16 +60,17 @@ const VoiceScreen: React.FC<VoiceScreenProps> = () => {
   }, []);
 
   const startListening = useCallback(async () => {
+    if (!ensureVoiceLinked()) return;
     // Check speech recognition availability first
     try {
-      const available = await (Voice as any).isAvailable?.();
+      const available = await (Voice as any)?.isAvailable?.();
       if (available === false) {
         setErrorMsg('Speech recognition not available on this device.');
         return;
       }
-      if (Platform.OS === 'android' && (Voice as any).getSpeechRecognitionServices) {
+      if (Platform.OS === 'android' && (Voice as any)?.getSpeechRecognitionServices) {
         try {
-          const services = await (Voice as any).getSpeechRecognitionServices();
+          const services = await (Voice as any)?.getSpeechRecognitionServices?.();
           if (!services || (Array.isArray(services) && services.length === 0)) {
             setErrorMsg('No speech service found. Install/enable Google Speech Services and try again.');
             return;
@@ -80,10 +90,10 @@ const VoiceScreen: React.FC<VoiceScreenProps> = () => {
       setErrorMsg(null);
       if (isStartingRef.current) return;
       isStartingRef.current = true;
-      try { await Voice.stop(); } catch {}
-      try { await Voice.cancel(); } catch {}
+      try { await (Voice as any)?.stop?.(); } catch {}
+      try { await (Voice as any)?.cancel?.(); } catch {}
       await new Promise((r) => setTimeout(r, 150));
-      await Voice.start(Platform.select({ ios: 'en-US', android: 'en-US' }) || 'en-US', {
+      await (Voice as any)?.start?.(Platform.select({ ios: 'en-US', android: 'en-US' }) || 'en-US', {
         EXTRA_PARTIAL_RESULTS: true,
       } as any);
       setIsListening(true);
@@ -94,17 +104,17 @@ const VoiceScreen: React.FC<VoiceScreenProps> = () => {
       // Auto-retry once
       try {
         await new Promise((r) => setTimeout(r, 250));
-        try { await Voice.stop(); } catch {}
-        try { await Voice.cancel(); } catch {}
+        try { await (Voice as any)?.stop?.(); } catch {}
+        try { await (Voice as any)?.cancel?.(); } catch {}
         await new Promise((r) => setTimeout(r, 150));
-        await Voice.start(Platform.select({ ios: 'en-US', android: 'en-US' }) || 'en-US', {
+        await (Voice as any)?.start?.(Platform.select({ ios: 'en-US', android: 'en-US' }) || 'en-US', {
           EXTRA_PARTIAL_RESULTS: true,
         } as any);
         setIsListening(true);
         wsRef.current?.send({ type: 'start' });
         setErrorMsg(null);
       } catch (e2) {
-        setErrorMsg('Could not start voice recognition. Please start again.');
+        setErrorMsg('Could not start voice recognition. Please start again' + e2);
       } finally {
         isStartingRef.current = false;
       }
@@ -113,7 +123,7 @@ const VoiceScreen: React.FC<VoiceScreenProps> = () => {
 
   const stopListening = useCallback(async () => {
     try {
-      await Voice.stop();
+      await (Voice as any)?.stop?.();
     } catch {}
     setIsListening(false);
     wsRef.current?.send({ type: 'stop' });
@@ -132,24 +142,30 @@ const VoiceScreen: React.FC<VoiceScreenProps> = () => {
 
   useEffect(() => {
     // Attach voice listeners
-    Voice.onSpeechStart = () => {
+    if (!ensureVoiceLinked()) return;
+    const voiceModule: any = Voice as any;
+    if (!voiceModule) {
+      setErrorMsg('Voice module not available. Rebuild the app with @react-native-voice/voice.');
+      return;
+    }
+    voiceModule.onSpeechStart = () => {
       setIsListening(true);
       setErrorMsg(null);
     };
-    Voice.onSpeechEnd = () => {
+    voiceModule.onSpeechEnd = () => {
       setIsListening(false);
     };
-    Voice.onSpeechError = (e: any) => {
+    voiceModule.onSpeechError = (e: any) => {
       setIsListening(false);
       setErrorMsg(e?.error?.message || 'Speech recognition error');
     };
-    Voice.onSpeechPartialResults = (e: any) => {
+    voiceModule.onSpeechPartialResults = (e: any) => {
       const texts: string[] = e?.value || [];
       const latest = texts[0] || '';
       setPartial(latest);
       if (latest) sendPartialThrottled(latest);
     };
-    Voice.onSpeechResults = (e: any) => {
+    voiceModule.onSpeechResults = (e: any) => {
       const texts: string[] = e?.value || [];
       const best = texts[0] || '';
       if (best) {
@@ -159,8 +175,8 @@ const VoiceScreen: React.FC<VoiceScreenProps> = () => {
       }
     };
     return () => {
-      Voice.destroy().catch(() => {});
-      Voice.removeAllListeners();
+      try { voiceModule?.destroy?.(); } catch {}
+      try { voiceModule?.removeAllListeners?.(); } catch {}
     };
   }, [sendPartialThrottled]);
 

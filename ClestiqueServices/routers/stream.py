@@ -8,7 +8,7 @@ router = APIRouter()
 async def chat_stream(websocket: WebSocket):
 	# Accept connection and simply log all incoming data
 	await websocket.accept()
-	print(f"[WS] Client connected: {websocket.client}")
+	print(f"[WS] Client connected: {websocket.client}, {websocket.client_state}, {websocket.headers}, {websocket.scope}, {websocket.identity}")
 	try:
 		while True:
 			message = await websocket.receive()
