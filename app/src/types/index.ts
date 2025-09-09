@@ -16,6 +16,7 @@ export interface UserProfile {
   email?: string;
   avatar?: string;
   sessionId?: string;
+  isPremium?: boolean;
 }
 
 // Navigation types
