@@ -26,7 +26,8 @@
       "edgeToEdgeEnabled": true,
       "package": "com.anonymous.ClestiqueApp",
       "permissions": [
-        "RECORD_AUDIO"
+        "RECORD_AUDIO",
+        "POST_NOTIFICATIONS"
       ]
     },
     "web": {

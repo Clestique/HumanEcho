@@ -303,7 +303,6 @@ For support and questions:
 
 ## 🔮 Future Enhancements
 
-- **Voice Integration**: Speech-to-text and text-to-speech capabilities
 - **Multi-modal Support**: Image and document processing
 - **Advanced Analytics**: Conversation insights and user behavior analysis
 - **Plugin System**: Extensible functionality through plugins
