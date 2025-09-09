@@ -58,3 +58,7 @@ def generate(prompt: str, max_output_tokens: int) -> str:
     #     return text
 
     return ""  # Ensure callers receive a string
+
+
+    """Streaming is disabled. Use generate() instead."""
+    return
