@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "ClestiqueApp",
-    "slug": "ClestiqueApp",
+    "name": "Clestiq",
+    "slug": "Clestiq",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -24,7 +24,7 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.anonymous.ClestiqueApp",
+      "package": "com.clestiq.health",
       "permissions": [
         "RECORD_AUDIO",
         "POST_NOTIFICATIONS"

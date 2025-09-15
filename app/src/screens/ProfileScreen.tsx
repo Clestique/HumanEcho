@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -13,11 +13,22 @@ import { Ionicons } from '@expo/vector-icons';
 import Header from '../components/Header';
 import { ProfileScreenProps, UserProfile } from '../types';
 import { useUser } from '../context/UserContext';
+import Purchases from 'react-native-purchases';
+
 
 const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
   const { userProfile, updateUserProfile } = useUser();
   const [isEditing, setIsEditing] = useState(false);
   const [editedProfile, setEditedProfile] = useState<UserProfile>(userProfile);
+
+  useEffect(() => {
+    const getCustomerInfo = async () => {
+      const customerInfo: any = await Purchases.getCustomerInfo();
+        console.log(customerInfo);
+    }
+    getCustomerInfo();
+    return () => { };
+  },[]);
 
   const handleSave = () => {
     updateUserProfile(editedProfile);
@@ -60,6 +71,17 @@ const ProfileScreen: React.FC<ProfileScreenProps> = ({ navigation }) => {
             <Ionicons name="person" size={40} color="#6366f1" />
           </View>
           <Text style={styles.name}>{userProfile.name}</Text>
+          {userProfile.isPremium ? (
+            <View style={styles.premiumBadge}>
+              <Ionicons name="star" size={14} color="#fff" />
+              <Text style={styles.premiumBadgeText}>Premium</Text>
+            </View>
+          ) : (
+            <View style={[styles.premiumBadge, { backgroundColor: '#9ca3af' }]}>
+              <Ionicons name="star-outline" size={14} color="#fff" />
+              <Text style={styles.premiumBadgeText}>Free</Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.section}>
@@ -146,6 +168,21 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: 'bold',
     color: '#333',
+  },
+  premiumBadge: {
+    marginTop: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f59e0b',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  premiumBadgeText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '700',
+    marginLeft: 6,
   },
   section: {
     backgroundColor: '#fff',

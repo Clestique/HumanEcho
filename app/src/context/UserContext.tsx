@@ -19,6 +19,7 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
       name: 'John Doe',
       email: 'john.doe@example.com',
       sessionId: '1',
+      isPremium: false,
     });
 
     const updateUserProfile = (profile: Partial<UserProfile>) => {
@@ -37,6 +38,7 @@ export const UserProvider: React.FC<UserProviderProps> = ({ children }) => {
       name: 'John Doe',
       email: 'john.doe@example.com',
       sessionId: '1',
+      isPremium: false,
     };
 
     return (
@@ -64,6 +66,7 @@ export const useUser = (): UserContextType => {
       name: 'John Doe',
       email: 'john.doe@example.com',
       sessionId: '1',
+      isPremium: false,
     };
     
     return {
